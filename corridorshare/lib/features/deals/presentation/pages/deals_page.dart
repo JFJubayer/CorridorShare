@@ -1,5 +1,5 @@
+import 'package:corridorshare/core/errors/failure.dart';
 import 'package:corridorshare/core/router/app_router.dart';
-import 'package:corridorshare/core/theme/app_colors.dart';
 import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
 import 'package:corridorshare/features/delivery/domain/entities/delivery.dart';
 import 'package:corridorshare/features/delivery/domain/entities/delivery_status.dart';
@@ -8,12 +8,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 
-/// Deal Status / Deals Page matching the warm ivory, lime accent, and dark charcoal design.
-///
-/// Supports both:
-/// 1. Carrier perspective (Screenshot 1: "You earn ৳300 on delivery", enter handover code & confirm pickup)
-/// 2. Sender perspective (Screenshot 2: "৳300 held until delivery", dark handover code card showing 4 digits)
+/// Deal Status / Deals Page driven by the real [Delivery] lifecycle between
+/// sender and traveller (matched -> inTransit -> delivered / disputed / cancelled).
 class DealsPage extends ConsumerStatefulWidget {
   const DealsPage({
     this.dealId,
@@ -31,9 +29,6 @@ class DealsPage extends ConsumerStatefulWidget {
 }
 
 class _DealsPageState extends ConsumerState<DealsPage> {
-  late bool _isCarrierView;
-  int _timelineStep = 2; // 0: Agreed, 1: Paid (escrow), 2: Picked up (active), 3: Delivered, 4: Money released
-
   // Handover code inputs
   final List<TextEditingController> _codeControllers = List.generate(
     4,
@@ -45,19 +40,15 @@ class _DealsPageState extends ConsumerState<DealsPage> {
   );
 
   int _focusedIndex = 0;
-  static const String _expectedCode = '4827';
   String? _errorMessage;
 
   @override
   void initState() {
     super.initState();
-    // Default to carrier view unless specified or sender detected
-    _isCarrierView = widget.initialRole != 'sender';
-
     for (int i = 0; i < 4; i++) {
       final index = i;
       _focusNodes[index].addListener(() {
-        if (_focusNodes[index].hasFocus) {
+        if (_focusNodes[index].hasFocus && mounted) {
           setState(() {
             _focusedIndex = index;
           });
@@ -85,7 +76,8 @@ class _DealsPageState extends ConsumerState<DealsPage> {
     if (value.isNotEmpty) {
       if (value.length > 1) {
         _codeControllers[index].text = value.substring(value.length - 1);
-        _codeControllers[index].selection = const TextSelection.collapsed(offset: 1);
+        _codeControllers[index].selection =
+            const TextSelection.collapsed(offset: 1);
       }
       if (index < 3) {
         _focusNodes[index + 1].requestFocus();
@@ -101,26 +93,25 @@ class _DealsPageState extends ConsumerState<DealsPage> {
     }
   }
 
-  void _confirmPickup() {
-    final enteredCode = _codeControllers.map((c) => c.text).join();
-    if (enteredCode.length < 4) {
-      setState(() {
-        _errorMessage = 'Please enter all 4 digits of the handover code.';
-      });
-      return;
-    }
+  Future<void> _confirmPickup(Delivery delivery) async {
+    setState(() => _errorMessage = null);
 
-    if (enteredCode == _expectedCode || enteredCode.isNotEmpty) {
-      setState(() {
-        _timelineStep = 3; // Advance to Delivered / in transit
-        _errorMessage = null;
-      });
+    final ok = await ref
+        .read(deliveryActionControllerProvider.notifier)
+        .confirmPickup(
+          deliveryId: delivery.id,
+          photoUrl: 'handover://pickup-confirmed',
+        );
 
-      HapticFeedback.mediumImpact();
+    if (!mounted) return;
+
+    if (ok) {
+      await HapticFeedback.mediumImpact();
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Row(
-            children: const <Widget>[
+          content: const Row(
+            children: <Widget>[
               Icon(Icons.check_circle, color: Color(0xFFCFE02C)),
               SizedBox(width: 10),
               Expanded(
@@ -133,64 +124,159 @@ class _DealsPageState extends ConsumerState<DealsPage> {
           ),
           backgroundColor: const Color(0xFF16211A),
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           duration: const Duration(seconds: 3),
         ),
       );
     } else {
+      final err = ref.read(deliveryActionControllerProvider).error;
       setState(() {
-        _errorMessage = 'Incorrect handover code. Expected $_expectedCode';
+        _errorMessage = err is Failure
+            ? err.message
+            : 'Could not confirm pickup. Please try again.';
       });
     }
   }
 
-  void _openChat(String counterpartName) {
-    // Navigate to chat conversation or chats page
+  Future<void> _confirmDelivery(Delivery delivery) async {
+    final enteredCode = _codeControllers.map((c) => c.text).join();
+    if (enteredCode.length < 4) {
+      setState(() {
+        _errorMessage = 'Please enter all 4 digits of the handover code.';
+      });
+      return;
+    }
+
+    setState(() => _errorMessage = null);
+
+    final ok = await ref
+        .read(deliveryActionControllerProvider.notifier)
+        .verifyDelivery(
+          deliveryId: delivery.id,
+          inputPin: enteredCode,
+        );
+
+    if (!mounted) return;
+
+    if (ok) {
+      await HapticFeedback.mediumImpact();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Row(
+            children: <Widget>[
+              Icon(Icons.check_circle, color: Color(0xFFCFE02C)),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Delivery verified! Escrow released.',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+          backgroundColor: const Color(0xFF16211A),
+          behavior: SnackBarBehavior.floating,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    } else {
+      final err = ref.read(deliveryActionControllerProvider).error;
+      setState(() {
+        _errorMessage = err is Failure
+            ? err.message
+            : 'Incorrect handover code. Please check with the sender.';
+      });
+    }
+  }
+
+  void _openChat(Delivery delivery) {
     try {
-      context.push('/chats/offer-1');
+      context.push('${AppRoutes.chats}/${delivery.id}');
     } catch (_) {
       context.push(AppRoutes.chats);
     }
   }
 
-  void _showReportProblemSheet() {
+  void _showReportProblemSheet(Delivery delivery, String reporterId) {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => _ReportProblemBottomSheet(
-        dealId: widget.dealId ?? 'deal-1',
+        deliveryId: delivery.id,
+        reporterId: reporterId,
       ),
     );
   }
 
+  static String _initials(String name) {
+    final parts = name.trim().split(' ').where((p) => p.isNotEmpty).toList();
+    if (parts.length >= 2) {
+      return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+    } else if (parts.isNotEmpty && parts[0].isNotEmpty) {
+      return parts[0].substring(0, parts[0].length >= 2 ? 2 : 1).toUpperCase();
+    }
+    return '?';
+  }
+
+  int _timelineStepForStatus(DeliveryStatus status) {
+    switch (status) {
+      case DeliveryStatus.matched:
+        return 2;
+      case DeliveryStatus.inTransit:
+        return 3;
+      case DeliveryStatus.delivered:
+        return 5;
+      case DeliveryStatus.disputed:
+      case DeliveryStatus.cancelled:
+        return 2;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    // Warm ivory page background
     const bgWarmIvory = Color(0xFFF6F4EB);
-    const cardBorderColor = Color(0xFFE8E6DB);
     const darkCharcoal = Color(0xFF16211A);
-    const limeAccent = Color(0xFFCFE02C);
 
-    // If dealId provided, attempt to fetch Delivery model
-    Delivery? deliveryData;
-    if (widget.dealId != null) {
-      final asyncVal = ref.watch(deliveryByIdProvider(widget.dealId!));
-      deliveryData = asyncVal.valueOrNull;
+    final currentUser = ref.watch(currentUserProvider);
+    final actionState = ref.watch(deliveryActionControllerProvider);
+    final isSubmitting = actionState.isLoading;
+
+    // Resolve Delivery from dealId (deliveryId or parcelId) or currentUser's deliveries
+    AsyncValue<Delivery?> resolvedDeliveryAsync;
+    if (widget.dealId != null && widget.dealId!.isNotEmpty) {
+      final byIdAsync = ref.watch(deliveryByIdProvider(widget.dealId!));
+      if (byIdAsync.hasValue && byIdAsync.value != null) {
+        resolvedDeliveryAsync = AsyncValue.data(byIdAsync.value);
+      } else if (byIdAsync.hasError) {
+        final byParcelAsync =
+            ref.watch(deliveryForParcelProvider(widget.dealId!));
+        resolvedDeliveryAsync = byParcelAsync.when(
+          data: (d) => AsyncValue.data(d),
+          loading: () => const AsyncValue.loading(),
+          error: (e, st) => AsyncValue.error(e, st),
+        );
+      } else {
+        resolvedDeliveryAsync = const AsyncValue.loading();
+      }
+    } else if (currentUser != null && currentUser.id.isNotEmpty) {
+      final listAsync = ref.watch(userDeliveriesProvider(currentUser.id));
+      resolvedDeliveryAsync = listAsync.when(
+        data: (list) {
+          if (list.isEmpty) return const AsyncValue.data(null);
+          final active = list.where((d) => !d.status.isTerminal).toList();
+          return AsyncValue.data(active.isNotEmpty ? active.first : list.first);
+        },
+        loading: () => const AsyncValue.loading(),
+        error: (e, st) => AsyncValue.error(e, st),
+      );
+    } else {
+      resolvedDeliveryAsync = const AsyncValue.data(null);
     }
-
-    // Adapt content dynamically or fallback to exact screenshot data
-    final isCarrier = _isCarrierView;
-    final partnerName = isCarrier
-        ? (deliveryData?.senderName ?? 'Nila Akter')
-        : (deliveryData?.travellerName ?? 'Rafi Mahmud');
-    final partnerInitials = isCarrier ? 'NA' : 'RM';
-    final partnerSubtitle = isCarrier
-        ? 'Sender · ${deliveryData?.parcelTitle ?? "Documents"}'
-        : 'Carrying your ${deliveryData?.parcelTitle ?? "Documents"}';
-    final routeText =
-        '${deliveryData?.fromDistrict ?? "Dhaka"} → ${deliveryData?.toDistrict ?? "Mymensingh"} · Sat 24 Oct';
-    final priceAmount = deliveryData?.agreedPrice.toInt() ?? 300;
 
     return Scaffold(
       backgroundColor: bgWarmIvory,
@@ -226,437 +312,750 @@ class _DealsPageState extends ConsumerState<DealsPage> {
                       letterSpacing: -0.4,
                     ),
                   ),
-                  const Spacer(),
-                  // Subtle View Perspective Switcher (Carrier / Sender) to preview both screenshot states
-                  Container(
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFECEAE0),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        _RoleToggleButton(
-                          label: 'Carrier',
-                          isSelected: _isCarrierView,
-                          onTap: () => setState(() => _isCarrierView = true),
-                        ),
-                        _RoleToggleButton(
-                          label: 'Sender',
-                          isSelected: !_isCarrierView,
-                          onTap: () => setState(() => _isCarrierView = false),
-                        ),
-                      ],
-                    ),
-                  ),
                 ],
               ),
             ),
 
-            // Scrollable Content
+            // Body
             Expanded(
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    // Card 1: User / Escrow Summary Card
-                    Container(
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: cardBorderColor, width: 1.2),
-                      ),
-                      padding: const EdgeInsets.all(18),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+              child: resolvedDeliveryAsync.when(
+                loading: () => const Center(
+                  child: CircularProgressIndicator(color: darkCharcoal),
+                ),
+                error: (_, _) => _EmptyDealState(
+                  onBack: () {
+                    if (context.canPop()) {
+                      context.pop();
+                    } else {
+                      context.go(AppRoutes.home);
+                    }
+                  },
+                ),
+                data: (delivery) {
+                  if (delivery == null) {
+                    return _EmptyDealState(
+                      onBack: () {
+                        if (context.canPop()) {
+                          context.pop();
+                        } else {
+                          context.go(AppRoutes.home);
+                        }
+                      },
+                    );
+                  }
+
+                  final bool isCarrier;
+                  if (widget.initialRole == 'sender') {
+                    isCarrier = false;
+                  } else if (widget.initialRole == 'carrier') {
+                    isCarrier = true;
+                  } else if (currentUser != null) {
+                    isCarrier = currentUser.id == delivery.travellerId;
+                  } else {
+                    isCarrier = true;
+                  }
+
+                  return _buildDealContent(
+                    context: context,
+                    delivery: delivery,
+                    isCarrier: isCarrier,
+                    isSubmitting: isSubmitting,
+                    currentUserId: currentUser?.id ??
+                        (isCarrier ? delivery.travellerId : delivery.senderId),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDealContent({
+    required BuildContext context,
+    required Delivery delivery,
+    required bool isCarrier,
+    required bool isSubmitting,
+    required String currentUserId,
+  }) {
+    const bgWarmIvory = Color(0xFFF6F4EB);
+    const cardBorderColor = Color(0xFFE8E6DB);
+    const darkCharcoal = Color(0xFF16211A);
+    const limeAccent = Color(0xFFCFE02C);
+
+    final dateTimeFmt = DateFormat('EEE d MMM, h:mm a');
+    final dateOnlyFmt = DateFormat('EEE d MMM');
+    final timelineStep = _timelineStepForStatus(delivery.status);
+
+    final partnerName =
+        isCarrier ? delivery.senderName : delivery.travellerName;
+    final partnerInitials = _initials(partnerName);
+    final partnerSubtitle = isCarrier
+        ? 'Sender · ${delivery.parcelTitle}'
+        : 'Carrying your ${delivery.parcelTitle}';
+    final routeText =
+        '${delivery.fromDistrict} → ${delivery.toDistrict} · ${dateOnlyFmt.format(delivery.createdAt)}';
+    final priceAmount = delivery.agreedPrice.toInt();
+
+    final pinDigits = delivery.verificationPin.padRight(4, '•').split('');
+
+    return Column(
+      children: <Widget>[
+        Expanded(
+          child: SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                // Card 1: Partner & Escrow Summary Card
+                Container(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: cardBorderColor, width: 1.2),
+                  ),
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: <Widget>[
-                          // Top info: Avatar + Name + Route
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: <Widget>[
-                              Container(
-                                width: 50,
-                                height: 50,
-                                decoration: const BoxDecoration(
-                                  color: limeAccent,
-                                  shape: BoxShape.circle,
-                                ),
-                                alignment: Alignment.center,
-                                child: Text(
-                                  partnerInitials,
+                          Container(
+                            width: 50,
+                            height: 50,
+                            decoration: const BoxDecoration(
+                              color: limeAccent,
+                              shape: BoxShape.circle,
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              partnerInitials,
+                              style: const TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w800,
+                                color: darkCharcoal,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  partnerName,
                                   style: const TextStyle(
                                     fontSize: 17,
                                     fontWeight: FontWeight.w800,
                                     color: darkCharcoal,
+                                    letterSpacing: -0.2,
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: <Widget>[
-                                    Text(
-                                      partnerName,
-                                      style: const TextStyle(
-                                        fontSize: 17,
-                                        fontWeight: FontWeight.w800,
-                                        color: darkCharcoal,
-                                        letterSpacing: -0.2,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      partnerSubtitle,
-                                      style: const TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w400,
-                                        color: Color(0xFF6E786B),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      routeText,
-                                      style: const TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: darkCharcoal,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-
-                          const SizedBox(height: 14),
-                          const Divider(
-                            color: Color(0xFFEFEEDA),
-                            height: 1,
-                            thickness: 1,
-                          ),
-                          const SizedBox(height: 14),
-
-                          // Escrow Row
-                          Row(
-                            children: <Widget>[
-                              const Icon(
-                                Icons.lock_outline_rounded,
-                                size: 16,
-                                color: Color(0xFF555E52),
-                              ),
-                              const SizedBox(width: 6),
-                              const Text(
-                                'ESCROW',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 1.1,
-                                  color: Color(0xFF555E52),
-                                ),
-                              ),
-                              const Spacer(),
-                              Text(
-                                isCarrier
-                                    ? 'You earn ৳$priceAmount on delivery'
-                                    : '৳$priceAmount held until delivery',
-                                style: const TextStyle(
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: darkCharcoal,
-                                  letterSpacing: -0.2,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const SizedBox(height: 14),
-
-                    // Card 2: 5-step Deal Status Timeline
-                    Container(
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: cardBorderColor, width: 1.2),
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
-                      child: Column(
-                        children: <Widget>[
-                          // Step 1: Agreed
-                          _TimelineItem(
-                            title: 'Agreed',
-                            subtitle: 'Price ৳$priceAmount · Sat 24 Oct, 8:10 am',
-                            isCompleted: _timelineStep > 0,
-                            isActive: _timelineStep == 0,
-                            hasConnector: true,
-                            isConnectorActive: _timelineStep > 0,
-                          ),
-
-                          // Step 2: Paid (escrow)
-                          _TimelineItem(
-                            title: 'Paid (escrow)',
-                            subtitle: 'Held in Demo wallet',
-                            isCompleted: _timelineStep > 1,
-                            isActive: _timelineStep == 1,
-                            hasConnector: true,
-                            isConnectorActive: _timelineStep > 1,
-                          ),
-
-                          // Step 3: Picked up
-                          _TimelineItem(
-                            title: 'Picked up',
-                            subtitle: _timelineStep >= 3
-                                ? 'Handover verified'
-                                : 'Waiting for handover code',
-                            isCompleted: _timelineStep > 2,
-                            isActive: _timelineStep == 2,
-                            hasConnector: true,
-                            isConnectorActive: _timelineStep > 2,
-                          ),
-
-                          // Step 4: Delivered
-                          _TimelineItem(
-                            title: 'Delivered',
-                            subtitle: _timelineStep >= 4
-                                ? 'Receiver confirmed delivery'
-                                : 'Receiver confirms',
-                            isCompleted: _timelineStep > 3,
-                            isActive: _timelineStep == 3,
-                            hasConnector: true,
-                            isConnectorActive: _timelineStep > 3,
-                          ),
-
-                          // Step 5: Money released
-                          _TimelineItem(
-                            title: 'Money released',
-                            subtitle: _timelineStep >= 4
-                                ? 'Released to $partnerName'
-                                : 'To Rafi after delivery',
-                            isCompleted: _timelineStep >= 4,
-                            isActive: _timelineStep == 4,
-                            hasConnector: false,
-                            isConnectorActive: false,
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const SizedBox(height: 14),
-
-                    // Card 3: Handover Code Action Section
-                    if (isCarrier) ...<Widget>[
-                      // Carrier View (Screenshot 1: Enter Handover Code)
-                      Container(
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(color: cardBorderColor, width: 1.2),
-                        ),
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            const Text(
-                              'ENTER HANDOVER CODE',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.9,
-                                color: Color(0xFF6E786B),
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-
-                            // 4 PIN Boxes
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: List.generate(4, (index) {
-                                final isSelected = _focusedIndex == index;
-                                return _PinInputBox(
-                                  controller: _codeControllers[index],
-                                  focusNode: _focusNodes[index],
-                                  isSelected: isSelected,
-                                  onChanged: (val) => _onDigitChanged(index, val),
-                                  onBackspace: () => _handleBackspace(index),
-                                );
-                              }),
-                            ),
-
-                            if (_errorMessage != null) ...<Widget>[
-                              const SizedBox(height: 10),
-                              Text(
-                                _errorMessage!,
-                                style: const TextStyle(
-                                  color: Color(0xFFB83A3A),
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-
-                            const SizedBox(height: 20),
-
-                            // Lime Primary Button: Confirm pickup
-                            SizedBox(
-                              width: double.infinity,
-                              height: 54,
-                              child: FilledButton(
-                                key: const Key('confirmPickupActionBtn'),
-                                onPressed: _timelineStep >= 3 ? null : _confirmPickup,
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: limeAccent,
-                                  foregroundColor: darkCharcoal,
-                                  disabledBackgroundColor: limeAccent.withValues(alpha: 0.4),
-                                  disabledForegroundColor: darkCharcoal.withValues(alpha: 0.5),
-                                  elevation: 0,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(28),
-                                  ),
-                                ),
-                                child: Text(
-                                  _timelineStep >= 3 ? 'Pickup Confirmed' : 'Confirm pickup',
+                                const SizedBox(height: 2),
+                                Text(
+                                  partnerSubtitle,
                                   style: const TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w800,
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w400,
+                                    color: Color(0xFF6E786B),
                                   ),
                                 ),
-                              ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  routeText,
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: darkCharcoal,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                    ] else ...<Widget>[
-                      // Sender View (Screenshot 2: Handover Code Display)
-                      Container(
-                        decoration: BoxDecoration(
-                          color: darkCharcoal,
-                          borderRadius: BorderRadius.circular(24),
-                        ),
-                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                      const SizedBox(height: 14),
+                      const Divider(
+                        color: Color(0xFFEFEEDA),
+                        height: 1,
+                        thickness: 1,
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: <Widget>[
+                          const Icon(
+                            Icons.lock_outline_rounded,
+                            size: 16,
+                            color: Color(0xFF555E52),
+                          ),
+                          const SizedBox(width: 6),
+                          const Text(
+                            'ESCROW',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.1,
+                              color: Color(0xFF555E52),
+                            ),
+                          ),
+                          const Spacer(),
+                          Text(
+                            delivery.status == DeliveryStatus.delivered
+                                ? (isCarrier
+                                    ? '৳$priceAmount released to you'
+                                    : '৳$priceAmount released')
+                                : (isCarrier
+                                    ? 'You earn ৳$priceAmount on delivery'
+                                    : '৳$priceAmount held until delivery'),
+                            style: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w800,
+                              color: darkCharcoal,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 14),
+
+                // Card 2: 5-step Deal Status Timeline
+                Container(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: cardBorderColor, width: 1.2),
+                  ),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
+                  child: Column(
+                    children: <Widget>[
+                      _TimelineItem(
+                        title: 'Agreed',
+                        subtitle:
+                            'Price ৳$priceAmount · ${dateTimeFmt.format(delivery.createdAt)}',
+                        isCompleted: timelineStep > 0,
+                        isActive: timelineStep == 0,
+                        hasConnector: true,
+                        isConnectorActive: timelineStep > 0,
+                      ),
+                      _TimelineItem(
+                        title: 'Paid (escrow)',
+                        subtitle: 'Held in CorridorShare escrow',
+                        isCompleted: timelineStep > 1,
+                        isActive: timelineStep == 1,
+                        hasConnector: true,
+                        isConnectorActive: timelineStep > 1,
+                      ),
+                      _TimelineItem(
+                        title: 'Picked up',
+                        subtitle: delivery.pickedUpAt != null
+                            ? 'Picked up · ${dateTimeFmt.format(delivery.pickedUpAt!)}'
+                            : 'Waiting for carrier pickup',
+                        isCompleted: timelineStep > 2,
+                        isActive: timelineStep == 2,
+                        hasConnector: true,
+                        isConnectorActive: timelineStep > 2,
+                      ),
+                      _TimelineItem(
+                        title: 'Delivered',
+                        subtitle: delivery.deliveredAt != null
+                            ? 'Delivered · ${dateTimeFmt.format(delivery.deliveredAt!)}'
+                            : 'Waiting for handover code',
+                        isCompleted: timelineStep > 3,
+                        isActive: timelineStep == 3,
+                        hasConnector: true,
+                        isConnectorActive: timelineStep > 3,
+                      ),
+                      _TimelineItem(
+                        title: 'Money released',
+                        subtitle: delivery.status == DeliveryStatus.delivered
+                            ? 'Released to ${delivery.travellerName}'
+                            : 'To ${delivery.travellerName} after delivery',
+                        isCompleted: timelineStep >= 4,
+                        isActive: timelineStep == 4,
+                        hasConnector: false,
+                        isConnectorActive: false,
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 14),
+
+                // Card 3: Contextual Status / Handover Action Card
+                if (delivery.status == DeliveryStatus.disputed)
+                  Container(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFDECEC),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(
+                        color: const Color(0xFFF5C2C2),
+                        width: 1.2,
+                      ),
+                    ),
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        const Row(
                           children: <Widget>[
-                            const Text(
-                              'HANDOVER CODE',
+                            Icon(
+                              Icons.warning_amber_rounded,
+                              color: Color(0xFFB83A3A),
+                              size: 20,
+                            ),
+                            SizedBox(width: 8),
+                            Text(
+                              'DISPUTE REPORTED',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w800,
-                                letterSpacing: 1.1,
-                                color: limeAccent,
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-
-                            // 4 Big Digits Display
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: const <Widget>[
-                                _CodeDigitBox(digit: '4'),
-                                _CodeDigitBox(digit: '8'),
-                                _CodeDigitBox(digit: '2'),
-                                _CodeDigitBox(digit: '7'),
-                              ],
-                            ),
-
-                            const SizedBox(height: 14),
-
-                            const Text(
-                              "Show this to Rafi at pickup. Don't share it earlier.",
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w400,
-                                color: Color(0xFFC0C9C2),
+                                letterSpacing: 1.0,
+                                color: Color(0xFFB83A3A),
                               ),
                             ),
                           ],
                         ),
+                        const SizedBox(height: 8),
+                        Text(
+                          delivery.disputeReason ??
+                              'This deal is currently under review by support.',
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: darkCharcoal,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else if (delivery.status == DeliveryStatus.cancelled)
+                  Container(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEBE8DC),
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                    padding: const EdgeInsets.all(20),
+                    child: const Text(
+                      'This deal has been cancelled.',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF555E52),
                       ),
-                    ],
+                    ),
+                  )
+                else if (delivery.status == DeliveryStatus.delivered)
+                  Container(
+                    decoration: BoxDecoration(
+                      color: darkCharcoal,
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                    padding: const EdgeInsets.all(20),
+                    child: Row(
+                      children: <Widget>[
+                        const Icon(
+                          Icons.check_circle,
+                          color: limeAccent,
+                          size: 28,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            isCarrier
+                                ? 'Delivery completed! ৳$priceAmount has been released to your wallet.'
+                                : 'Delivery completed! ৳$priceAmount has been released to ${delivery.travellerName}.',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else if (isCarrier && delivery.status == DeliveryStatus.matched)
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: cardBorderColor, width: 1.2),
+                    ),
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        const Text(
+                          'PICKUP HANDOVER',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.9,
+                            color: Color(0xFF6E786B),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Meet ${delivery.senderName} to collect "${delivery.parcelTitle}", then confirm pickup.',
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: darkCharcoal,
+                          ),
+                        ),
+                        if (_errorMessage != null) ...<Widget>[
+                          const SizedBox(height: 10),
+                          Text(
+                            _errorMessage!,
+                            style: const TextStyle(
+                              color: Color(0xFFB83A3A),
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 16),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 54,
+                          child: FilledButton(
+                            key: const Key('confirmPickupActionBtn'),
+                            onPressed: isSubmitting
+                                ? null
+                                : () => _confirmPickup(delivery),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: limeAccent,
+                              foregroundColor: darkCharcoal,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(28),
+                              ),
+                            ),
+                            child: isSubmitting
+                                ? const SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: darkCharcoal,
+                                    ),
+                                  )
+                                : const Text(
+                                    'Confirm pickup',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else if (isCarrier &&
+                    delivery.status == DeliveryStatus.inTransit)
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: cardBorderColor, width: 1.2),
+                    ),
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        const Text(
+                          'ENTER HANDOVER CODE',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.9,
+                            color: Color(0xFF6E786B),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: List.generate(4, (index) {
+                            final isSelected = _focusedIndex == index;
+                            return _PinInputBox(
+                              controller: _codeControllers[index],
+                              focusNode: _focusNodes[index],
+                              isSelected: isSelected,
+                              onChanged: (val) => _onDigitChanged(index, val),
+                              onBackspace: () => _handleBackspace(index),
+                            );
+                          }),
+                        ),
+                        if (_errorMessage != null) ...<Widget>[
+                          const SizedBox(height: 10),
+                          Text(
+                            _errorMessage!,
+                            style: const TextStyle(
+                              color: Color(0xFFB83A3A),
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 20),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 54,
+                          child: FilledButton(
+                            key: const Key('confirmDeliveryActionBtn'),
+                            onPressed: isSubmitting
+                                ? null
+                                : () => _confirmDelivery(delivery),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: limeAccent,
+                              foregroundColor: darkCharcoal,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(28),
+                              ),
+                            ),
+                            child: isSubmitting
+                                ? const SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: darkCharcoal,
+                                    ),
+                                  )
+                                : const Text(
+                                    'Confirm delivery',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  // Sender View: Real Handover Code Card
+                  Container(
+                    decoration: BoxDecoration(
+                      color: darkCharcoal,
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 22,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        const Text(
+                          'HANDOVER CODE',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.1,
+                            color: limeAccent,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: pinDigits
+                              .take(4)
+                              .map((d) => _CodeDigitBox(digit: d))
+                              .toList(),
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          "Share this with ${delivery.travellerName} at delivery. Don't share it earlier.",
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w400,
+                            color: Color(0xFFC0C9C2),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
 
-                    const SizedBox(height: 20),
-                  ],
+                const SizedBox(height: 14),
+
+                // Detailed Delivery Tracking Page Link
+                OutlinedButton.icon(
+                  key: const Key('openDeliveryTrackingBtn'),
+                  onPressed: () {
+                    context.push('/deliveries/${delivery.id}');
+                  },
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: darkCharcoal,
+                    side: const BorderSide(color: Color(0xFFDCD8C8)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                  icon: const Icon(Icons.timeline_rounded, size: 18),
+                  label: const Text(
+                    'Open Detailed Delivery Tracking',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+
+                const SizedBox(height: 20),
+              ],
+            ),
+          ),
+        ),
+
+        // Fixed Bottom Action Bar: Chat & Report a Problem
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          color: bgWarmIvory,
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: SizedBox(
+                  height: 52,
+                  child: FilledButton.icon(
+                    key: const Key('dealChatBtn'),
+                    onPressed: () => _openChat(delivery),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: darkCharcoal,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(26),
+                      ),
+                    ),
+                    icon: const Icon(
+                      Icons.chat_bubble_outline_rounded,
+                      size: 19,
+                    ),
+                    label: const Text(
+                      'Chat',
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
-
-            // Fixed Bottom Action Bar: Chat & Report a Problem
-            Container(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-              decoration: const BoxDecoration(
-                color: bgWarmIvory,
+              const SizedBox(width: 12),
+              Expanded(
+                child: SizedBox(
+                  height: 52,
+                  child: FilledButton.icon(
+                    key: const Key('dealReportProblemBtn'),
+                    onPressed: delivery.status.isTerminal
+                        ? null
+                        : () => _showReportProblemSheet(delivery, currentUserId),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFFEFECE1),
+                      foregroundColor: const Color(0xFFB83A3A),
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(26),
+                      ),
+                    ),
+                    icon: const Icon(
+                      Icons.outlined_flag_rounded,
+                      size: 20,
+                      color: Color(0xFFB83A3A),
+                    ),
+                    label: const Text(
+                      'Report a problem',
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFFB83A3A),
+                      ),
+                    ),
+                  ),
+                ),
               ),
-              child: Row(
-                children: <Widget>[
-                  // Chat Button (Dark Charcoal)
-                  Expanded(
-                    child: SizedBox(
-                      height: 52,
-                      child: FilledButton.icon(
-                        key: const Key('dealChatBtn'),
-                        onPressed: () => _openChat(partnerName),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: darkCharcoal,
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(26),
-                          ),
-                        ),
-                        icon: const Icon(
-                          Icons.chat_bubble_outline_rounded,
-                          size: 19,
-                        ),
-                        label: const Text(
-                          'Chat',
-                          style: TextStyle(
-                            fontSize: 15.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
 
-                  const SizedBox(width: 12),
+class _EmptyDealState extends StatelessWidget {
+  const _EmptyDealState({required this.onBack});
 
-                  // Report a Problem Button (Ivory / Red)
-                  Expanded(
-                    child: SizedBox(
-                      height: 52,
-                      child: FilledButton.icon(
-                        key: const Key('dealReportProblemBtn'),
-                        onPressed: _showReportProblemSheet,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFFEFECE1),
-                          foregroundColor: const Color(0xFFB83A3A),
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(26),
-                          ),
-                        ),
-                        icon: const Icon(
-                          Icons.outlined_flag_rounded,
-                          size: 20,
-                          color: Color(0xFFB83A3A),
-                        ),
-                        label: const Text(
-                          'Report a problem',
-                          style: TextStyle(
-                            fontSize: 15.5,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFFB83A3A),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    const darkCharcoal = Color(0xFF16211A);
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 28),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            Container(
+              width: 80,
+              height: 80,
+              decoration: const BoxDecoration(
+                color: Color(0xFFE8E5DD),
+                shape: BoxShape.circle,
+              ),
+              alignment: Alignment.center,
+              child: const Icon(
+                Icons.handshake_outlined,
+                size: 38,
+                color: darkCharcoal,
+              ),
+            ),
+            const SizedBox(height: 20),
+            const Text(
+              'No active deal found',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: darkCharcoal,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Once an offer is accepted between sender and traveller, the live deal status will appear here.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w500,
+                height: 1.4,
+                color: Color(0xFF6E786B),
+              ),
+            ),
+            const SizedBox(height: 24),
+            FilledButton(
+              onPressed: onBack,
+              style: FilledButton.styleFrom(
+                backgroundColor: darkCharcoal,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
+              ),
+              child: const Text(
+                'Go back',
+                style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800),
               ),
             ),
           ],
@@ -693,12 +1092,10 @@ class _TimelineItem extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        // Left Column: Node circle + Connector line
         SizedBox(
           width: 28,
           child: Column(
             children: <Widget>[
-              // Node Circle
               if (isCompleted)
                 Container(
                   width: 26,
@@ -732,11 +1129,10 @@ class _TimelineItem extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: Colors.transparent,
                     shape: BoxShape.circle,
-                    border: Border.all(color: const Color(0xFFD0CDC2), width: 2),
+                    border:
+                        Border.all(color: const Color(0xFFD0CDC2), width: 2),
                   ),
                 ),
-
-              // Vertical Connector Line
               if (hasConnector)
                 Container(
                   width: 2,
@@ -746,10 +1142,7 @@ class _TimelineItem extends StatelessWidget {
             ],
           ),
         ),
-
         const SizedBox(width: 14),
-
-        // Right Column: Title + Subtitle
         Expanded(
           child: Padding(
             padding: const EdgeInsets.only(top: 2, bottom: 8),
@@ -819,10 +1212,10 @@ class _PinInputBox extends StatelessWidget {
         ),
       ),
       child: Center(
-        child: RawKeyboardListener(
+        child: KeyboardListener(
           focusNode: FocusNode(),
-          onKey: (event) {
-            if (event is RawKeyDownEvent &&
+          onKeyEvent: (event) {
+            if (event is KeyDownEvent &&
                 event.logicalKey == LogicalKeyboardKey.backspace) {
               onBackspace();
             }
@@ -885,57 +1278,26 @@ class _CodeDigitBox extends StatelessWidget {
   }
 }
 
-/// Role switcher pill button
-class _RoleToggleButton extends StatelessWidget {
-  const _RoleToggleButton({
-    required this.label,
-    required this.isSelected,
-    required this.onTap,
+/// Bottom sheet dialog for reporting a problem (wired to ReportDispute)
+class _ReportProblemBottomSheet extends ConsumerStatefulWidget {
+  const _ReportProblemBottomSheet({
+    required this.deliveryId,
+    required this.reporterId,
   });
 
-  final String label;
-  final bool isSelected;
-  final VoidCallback onTap;
+  final String deliveryId;
+  final String reporterId;
 
   @override
-  Widget build(BuildContext context) {
-    const darkCharcoal = Color(0xFF16211A);
-
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: isSelected ? darkCharcoal : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: isSelected ? Colors.white : const Color(0xFF6E786B),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Bottom sheet dialog for reporting a problem
-class _ReportProblemBottomSheet extends StatefulWidget {
-  const _ReportProblemBottomSheet({required this.dealId});
-
-  final String dealId;
-
-  @override
-  State<_ReportProblemBottomSheet> createState() =>
+  ConsumerState<_ReportProblemBottomSheet> createState() =>
       _ReportProblemBottomSheetState();
 }
 
-class _ReportProblemBottomSheetState extends State<_ReportProblemBottomSheet> {
+class _ReportProblemBottomSheetState
+    extends ConsumerState<_ReportProblemBottomSheet> {
   String? _selectedCategory;
   final TextEditingController _detailsController = TextEditingController();
+  bool _submitting = false;
 
   static const List<String> _categories = <String>[
     'Handover delay / Partner not arriving',
@@ -949,6 +1311,43 @@ class _ReportProblemBottomSheetState extends State<_ReportProblemBottomSheet> {
   void dispose() {
     _detailsController.dispose();
     super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_selectedCategory == null || _submitting) return;
+    setState(() => _submitting = true);
+
+    final details = _detailsController.text.trim();
+    final reason = details.isNotEmpty
+        ? '$_selectedCategory: $details'
+        : _selectedCategory!;
+
+    final ok = await ref
+        .read(deliveryActionControllerProvider.notifier)
+        .reportDispute(
+          deliveryId: widget.deliveryId,
+          reason: reason,
+          reporterId: widget.reporterId,
+        );
+
+    if (!mounted) return;
+    setState(() => _submitting = false);
+
+    Navigator.of(context).pop();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? 'Dispute submitted. Support team has been alerted.'
+              : 'Could not submit dispute. Please try again.',
+        ),
+        backgroundColor: const Color(0xFF16211A),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+      ),
+    );
   }
 
   @override
@@ -1006,12 +1405,16 @@ class _ReportProblemBottomSheetState extends State<_ReportProblemBottomSheet> {
                 onTap: () => setState(() => _selectedCategory = cat),
                 borderRadius: BorderRadius.circular(14),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   decoration: BoxDecoration(
-                    color: isSelected ? Colors.white : Colors.white.withValues(alpha: 0.5),
+                    color: isSelected
+                        ? Colors.white
+                        : Colors.white.withValues(alpha: 0.5),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: isSelected ? darkCharcoal : const Color(0xFFE8E6DB),
+                      color:
+                          isSelected ? darkCharcoal : const Color(0xFFE8E6DB),
                       width: isSelected ? 1.6 : 1.0,
                     ),
                   ),
@@ -1022,7 +1425,8 @@ class _ReportProblemBottomSheetState extends State<_ReportProblemBottomSheet> {
                             ? Icons.radio_button_checked
                             : Icons.radio_button_off,
                         size: 20,
-                        color: isSelected ? darkCharcoal : const Color(0xFF7E867B),
+                        color:
+                            isSelected ? darkCharcoal : const Color(0xFF7E867B),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -1030,7 +1434,8 @@ class _ReportProblemBottomSheetState extends State<_ReportProblemBottomSheet> {
                           cat,
                           style: TextStyle(
                             fontSize: 14,
-                            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                            fontWeight:
+                                isSelected ? FontWeight.w700 : FontWeight.w500,
                             color: darkCharcoal,
                           ),
                         ),
@@ -1047,7 +1452,8 @@ class _ReportProblemBottomSheetState extends State<_ReportProblemBottomSheet> {
             maxLines: 3,
             decoration: InputDecoration(
               hintText: 'Add details (optional)...',
-              hintStyle: const TextStyle(fontSize: 13.5, color: Color(0xFF8C9588)),
+              hintStyle:
+                  const TextStyle(fontSize: 13.5, color: Color(0xFF8C9588)),
               filled: true,
               fillColor: Colors.white,
               border: OutlineInputBorder(
@@ -1069,23 +1475,8 @@ class _ReportProblemBottomSheetState extends State<_ReportProblemBottomSheet> {
             width: double.infinity,
             height: 50,
             child: FilledButton(
-              onPressed: _selectedCategory == null
-                  ? null
-                  : () {
-                      Navigator.of(context).pop();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: const Text(
-                            'Dispute submitted. Support team has been alerted.',
-                          ),
-                          backgroundColor: const Color(0xFF16211A),
-                          behavior: SnackBarBehavior.floating,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                      );
-                    },
+              onPressed:
+                  (_selectedCategory == null || _submitting) ? null : _submit,
               style: FilledButton.styleFrom(
                 backgroundColor: const Color(0xFFB83A3A),
                 foregroundColor: Colors.white,
@@ -1093,10 +1484,20 @@ class _ReportProblemBottomSheetState extends State<_ReportProblemBottomSheet> {
                   borderRadius: BorderRadius.circular(25),
                 ),
               ),
-              child: const Text(
-                'Submit report',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-              ),
+              child: _submitting
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text(
+                      'Submit report',
+                      style:
+                          TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                    ),
             ),
           ),
         ],

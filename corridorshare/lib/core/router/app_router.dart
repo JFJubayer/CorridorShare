@@ -14,6 +14,7 @@ import 'package:corridorshare/features/offers/presentation/pages/offers_page.dar
 import 'package:corridorshare/features/parcels/domain/entities/parcel.dart';
 import 'package:corridorshare/features/parcels/presentation/pages/my_parcels_page.dart';
 import 'package:corridorshare/features/parcels/presentation/pages/post_parcel_page.dart';
+import 'package:corridorshare/features/profile/presentation/pages/history_page.dart';
 import 'package:corridorshare/features/profile/presentation/pages/profile_page.dart';
 import 'package:corridorshare/features/trips/domain/entities/trip.dart';
 import 'package:corridorshare/features/trips/presentation/pages/post_trip_page.dart';
@@ -32,6 +33,7 @@ class AppRoutes {
   static const String chats = '/chats';
   static const String profile = '/profile';
   static const String myParcels = '/my-parcels';
+  static const String history = '/history';
   static const String wallet = '/wallet';
   static const String newTrip = '/trips/new';
   static const String newParcel = '/parcels/new';
@@ -222,12 +224,22 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
                     builder: (BuildContext context, GoRouterState state) =>
                         const MyParcelsPage(),
                   ),
+                  GoRoute(
+                    path: 'history',
+                    builder: (BuildContext context, GoRouterState state) =>
+                        const HistoryPage(),
+                  ),
                 ],
               ),
               GoRoute(
                 path: AppRoutes.myParcels,
                 builder: (BuildContext context, GoRouterState state) =>
                     const MyParcelsPage(),
+              ),
+              GoRoute(
+                path: AppRoutes.history,
+                builder: (BuildContext context, GoRouterState state) =>
+                    const HistoryPage(),
               ),
               GoRoute(
                 path: AppRoutes.wallet,

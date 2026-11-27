@@ -49,6 +49,10 @@ Widget _buildMyParcelsHarness({
         path: '/deals',
         builder: (_, __) => const Scaffold(body: Text('Deals Screen')),
       ),
+      GoRoute(
+        path: '/deals/:id',
+        builder: (_, __) => const Scaffold(body: Text('Deals Screen')),
+      ),
     ],
   );
 

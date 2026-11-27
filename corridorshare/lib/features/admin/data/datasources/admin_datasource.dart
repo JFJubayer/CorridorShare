@@ -1,4 +1,5 @@
 import 'package:corridorshare/features/admin/domain/entities/platform_metrics.dart';
+import 'package:corridorshare/features/auth/domain/entities/auth_user.dart';
 import 'package:corridorshare/features/delivery/data/datasources/delivery_datasource.dart';
 import 'package:corridorshare/features/delivery/data/models/delivery_dto.dart';
 import 'package:corridorshare/features/parcels/data/datasources/parcel_datasource.dart';
@@ -15,6 +16,10 @@ abstract class AdminDataSource {
     required DisputeResolution resolution,
     required String adminNotes,
   });
+
+  Future<List<AuthUser>> getPendingIdentityVerifications();
+
+  Future<void> approveIdentity(String userId);
 }
 
 class InMemoryAdminDataSource implements AdminDataSource {
@@ -29,6 +34,39 @@ class InMemoryAdminDataSource implements AdminDataSource {
   final ParcelDataSource parcelDataSource;
   final DeliveryDataSource deliveryDataSource;
   final WalletDataSource walletDataSource;
+
+  final List<AuthUser> _pendingVerifications = <AuthUser>[
+    const AuthUser(
+      id: 'traveller_pending_1',
+      name: 'Rahim Uddin',
+      phone: '+8801711000001',
+      email: 'rahim@example.com',
+      verified: true,
+      isPhoneVerified: true,
+      isIdentityApproved: false,
+      ratingAvg: 4.8,
+    ),
+    const AuthUser(
+      id: 'traveller_pending_2',
+      name: 'Fatema Khatun',
+      phone: '+8801812000002',
+      email: 'fatema@example.com',
+      verified: true,
+      isPhoneVerified: true,
+      isIdentityApproved: false,
+      ratingAvg: 5.0,
+    ),
+  ];
+
+  @override
+  Future<List<AuthUser>> getPendingIdentityVerifications() async {
+    return List<AuthUser>.unmodifiable(_pendingVerifications);
+  }
+
+  @override
+  Future<void> approveIdentity(String userId) async {
+    _pendingVerifications.removeWhere((u) => u.id == userId);
+  }
 
   @override
   Future<PlatformMetrics> getPlatformMetrics() async {

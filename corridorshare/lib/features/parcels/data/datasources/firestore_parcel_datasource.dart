@@ -29,9 +29,9 @@ class FirestoreParcelDataSource implements ParcelDataSource {
       final item = parcel.copyWith(id: docId);
 
       if (_useNativeFirestore) {
-        await _collection.doc(docId).set(item.toJson());
+        await _collection.doc(docId).set(item.toFirestoreMap());
       } else {
-        await _restService.setDocument('parcels', docId, item.toJson());
+        await _restService.setDocument('parcels', docId, item.toFirestoreMap());
       }
       return item;
     } catch (e) {
@@ -49,7 +49,8 @@ class FirestoreParcelDataSource implements ParcelDataSource {
       List<ParcelDto> allParcels;
 
       if (_useNativeFirestore) {
-        final snapshot = await _collection.get();
+        final query = _collection.where('status', isEqualTo: 'open').limit(20);
+        final snapshot = await query.get();
         allParcels = snapshot.docs.map((doc) {
           final data = doc.data();
           final map = Map<String, dynamic>.from(data);

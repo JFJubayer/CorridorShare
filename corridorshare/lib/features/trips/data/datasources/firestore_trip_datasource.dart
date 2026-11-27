@@ -50,7 +50,8 @@ class FirestoreTripDataSource implements TripDataSource {
       List<TripDto> allTrips;
 
       if (_useNativeFirestore) {
-        final snapshot = await _collection.get();
+        final query = _collection.where('status', isEqualTo: 'open').limit(20);
+        final snapshot = await query.get();
         allTrips = snapshot.docs.map((doc) {
           final data = doc.data();
           final map = Map<String, dynamic>.from(data);

@@ -124,4 +124,23 @@ void main() {
     expect(find.text('Sabbir Hasan'), findsNothing);
     expect(find.text('CorridorShare'), findsNothing);
   });
+
+  testWidgets('deletes a conversation from ChatsPage after confirmation',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(_buildChatsHarness());
+    await tester.pumpAndSettle();
+
+    expect(find.text('Rafi Mahmud'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('deleteChatButton_offer-rafi')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('confirmDeleteChat_offer-rafi')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Rafi Mahmud'), findsNothing);
+  });
 }

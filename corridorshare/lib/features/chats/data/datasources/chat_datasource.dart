@@ -7,4 +7,8 @@ abstract class ChatDataSource {
   Stream<List<ChatMessageDto>> getMessagesStream(String offerId);
 
   Future<List<ChatConversation>> getConversations(String currentUserId);
+
+  Future<void> deleteConversation(String offerId);
+
+  Future<void> deleteMessage(String offerId, String messageId);
 }

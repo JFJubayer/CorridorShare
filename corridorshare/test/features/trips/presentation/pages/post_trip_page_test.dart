@@ -50,6 +50,11 @@ void main() {
     expect(find.text('Post a Trip'), findsOneWidget);
     expect(find.byKey(const Key('fromDistrictDropdown')), findsOneWidget);
     expect(find.byKey(const Key('toDistrictDropdown')), findsOneWidget);
+    expect(find.byKey(const Key('departureDateButton')), findsOneWidget);
+    expect(find.byKey(const Key('departureTimeButton')), findsOneWidget);
+    expect(find.byKey(const Key('mediumOption_bus')), findsOneWidget);
+    expect(find.byKey(const Key('mediumOption_train')), findsOneWidget);
+    expect(find.byKey(const Key('mediumOption_plane')), findsOneWidget);
     expect(find.byKey(const Key('capacityField')), findsOneWidget);
     expect(find.byKey(const Key('submitTripButton')), findsOneWidget);
   });
@@ -163,5 +168,36 @@ void main() {
     final updated = await ds.getTripById('trip-existing-1');
     expect(updated.capacityKg, 9.5);
     expect(updated.fromArea, 'Banani');
+  });
+
+  testWidgets('allows selecting departure time and persists it on submit',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final ds = InMemoryTripDataSource(initialTrips: <TripDto>[]);
+    await tester.pumpWidget(_buildHarness(dataSource: ds));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('departureTimeButton')));
+    await tester.pumpAndSettle();
+
+    // Confirm the time picker dialog (OK button)
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('fromAreaField')), 'Uttara');
+    await tester.enterText(find.byKey(const Key('toAreaField')), 'Halishahar');
+    await tester.tap(find.byKey(const Key('mediumOption_train')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('submitTripButton')));
+    await tester.pumpAndSettle();
+
+    final trips = await ds.getTrips();
+    expect(trips.length, 1);
+    expect(trips.first.medium, 'train');
+    final dt = DateTime.parse(trips.first.departureDate);
+    expect(dt.hour, isNonNegative);
+    expect(dt.minute, isNonNegative);
   });
 }

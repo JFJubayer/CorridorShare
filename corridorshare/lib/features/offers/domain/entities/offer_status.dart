@@ -1,33 +1,35 @@
-/// Status lifecycle for an Offer negotiated between sender and traveller.
+/// Status lifecycle for an Offer negotiated between sender and traveller (Part 1.4).
 enum OfferStatus {
-  pendingTraveller,
-  pendingSender,
+  proposed,
   accepted,
   rejected,
-  cancelled;
+  superseded,
+  outdated,
+  closed,
+  expired,
 
-  bool canTransitionTo(OfferStatus next) {
-    if (this == next) return true;
-    switch (this) {
-      case OfferStatus.pendingTraveller:
-        return next == OfferStatus.pendingSender ||
-            next == OfferStatus.accepted ||
-            next == OfferStatus.rejected ||
-            next == OfferStatus.cancelled;
-      case OfferStatus.pendingSender:
-        return next == OfferStatus.pendingTraveller ||
-            next == OfferStatus.accepted ||
-            next == OfferStatus.rejected ||
-            next == OfferStatus.cancelled;
-      case OfferStatus.accepted:
-      case OfferStatus.rejected:
-      case OfferStatus.cancelled:
-        return false;
-    }
-  }
+  // Legacy compatibility states (mapped to proposed)
+  pendingTraveller,
+  pendingSender,
+  cancelled;
 
   bool get isTerminal =>
       this == OfferStatus.accepted ||
       this == OfferStatus.rejected ||
+      this == OfferStatus.superseded ||
+      this == OfferStatus.outdated ||
+      this == OfferStatus.closed ||
+      this == OfferStatus.expired ||
       this == OfferStatus.cancelled;
+
+  bool get isActionable =>
+      this == OfferStatus.proposed ||
+      this == OfferStatus.pendingTraveller ||
+      this == OfferStatus.pendingSender;
+
+  bool canTransitionTo(OfferStatus next) {
+    if (this == next) return true;
+    if (isTerminal) return false;
+    return true;
+  }
 }

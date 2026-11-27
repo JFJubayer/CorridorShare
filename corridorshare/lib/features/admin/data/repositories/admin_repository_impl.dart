@@ -3,6 +3,7 @@ import 'package:corridorshare/core/utils/result.dart';
 import 'package:corridorshare/features/admin/data/datasources/admin_datasource.dart';
 import 'package:corridorshare/features/admin/domain/entities/platform_metrics.dart';
 import 'package:corridorshare/features/admin/domain/repositories/admin_repository.dart';
+import 'package:corridorshare/features/auth/domain/entities/auth_user.dart';
 import 'package:corridorshare/features/delivery/data/models/delivery_dto.dart';
 import 'package:corridorshare/features/delivery/domain/entities/delivery.dart';
 
@@ -52,6 +53,30 @@ class AdminRepositoryImpl implements AdminRepository {
       return Err<Delivery>(f);
     } catch (e) {
       return Err<Delivery>(ServerFailure(e.toString()));
+    }
+  }
+
+  @override
+  Future<Result<List<AuthUser>>> getPendingIdentityVerifications() async {
+    try {
+      final users = await _dataSource.getPendingIdentityVerifications();
+      return Ok<List<AuthUser>>(users);
+    } on Failure catch (f) {
+      return Err<List<AuthUser>>(f);
+    } catch (e) {
+      return Err<List<AuthUser>>(ServerFailure(e.toString()));
+    }
+  }
+
+  @override
+  Future<Result<void>> approveIdentity(String userId) async {
+    try {
+      await _dataSource.approveIdentity(userId);
+      return const Ok<void>(null);
+    } on Failure catch (f) {
+      return Err<void>(f);
+    } catch (e) {
+      return Err<void>(ServerFailure(e.toString()));
     }
   }
 }

@@ -1,4 +1,6 @@
 import 'package:corridorshare/core/utils/result.dart';
+import 'package:corridorshare/features/delivery/data/datasources/in_memory_delivery_datasource.dart';
+import 'package:corridorshare/features/delivery/data/repositories/delivery_repository_impl.dart';
 import 'package:corridorshare/features/offers/data/datasources/in_memory_offer_datasource.dart';
 import 'package:corridorshare/features/offers/data/repositories/offer_repository_impl.dart';
 import 'package:corridorshare/features/offers/domain/entities/offer.dart';
@@ -11,6 +13,13 @@ import 'package:corridorshare/features/offers/domain/usecases/reject_offer.dart'
 import 'package:corridorshare/features/parcels/data/datasources/in_memory_parcel_datasource.dart';
 import 'package:corridorshare/features/parcels/data/repositories/parcel_repository_impl.dart';
 import 'package:corridorshare/features/parcels/domain/entities/parcel_status.dart';
+import 'package:corridorshare/features/trips/data/datasources/in_memory_trip_datasource.dart';
+import 'package:corridorshare/features/trips/data/models/trip_dto.dart';
+import 'package:corridorshare/features/trips/data/repositories/trip_repository_impl.dart';
+import 'package:corridorshare/features/trips/domain/entities/trip_status.dart';
+import 'package:corridorshare/features/wallet/data/datasources/in_memory_wallet_datasource.dart';
+import 'package:corridorshare/features/wallet/data/repositories/wallet_repository_impl.dart';
+import 'package:corridorshare/features/wallet/domain/usecases/wallet_usecases.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -18,6 +27,13 @@ void main() {
   late OfferRepositoryImpl offerRepository;
   late InMemoryParcelDataSource parcelDataSource;
   late ParcelRepositoryImpl parcelRepository;
+  late InMemoryTripDataSource tripDataSource;
+  late TripRepositoryImpl tripRepository;
+  late InMemoryDeliveryDataSource deliveryDataSource;
+  late DeliveryRepositoryImpl deliveryRepository;
+  late InMemoryWalletDataSource walletDataSource;
+  late WalletRepositoryImpl walletRepository;
+  late HoldEscrow holdEscrow;
 
   late CreateOffer createOffer;
   late CounterOffer counterOffer;
@@ -31,9 +47,42 @@ void main() {
     parcelDataSource = InMemoryParcelDataSource(seed: true);
     parcelRepository = ParcelRepositoryImpl(parcelDataSource);
 
+    final now = DateTime.now();
+    tripDataSource = InMemoryTripDataSource(
+      initialTrips: [
+        TripDto(
+          id: 'trip-1',
+          travellerId: 'traveller-1',
+          travellerName: 'Rafiqul Islam',
+          fromDistrict: 'Dhaka',
+          fromArea: 'Uttara',
+          toDistrict: 'Chattogram',
+          toArea: 'Agrabad',
+          departureDate: now.add(const Duration(days: 2)).toIso8601String(),
+          capacityKg: 1.0,
+          bookedKg: 0.5,
+          createdAt: now.toIso8601String(),
+        ),
+      ],
+    );
+    tripRepository = TripRepositoryImpl(tripDataSource);
+    deliveryDataSource = InMemoryDeliveryDataSource();
+    deliveryRepository = DeliveryRepositoryImpl(deliveryDataSource);
+    walletDataSource = InMemoryWalletDataSource(
+      initialBalances: {'sender-1': 1000.0},
+    );
+    walletRepository = WalletRepositoryImpl(walletDataSource);
+    holdEscrow = HoldEscrow(walletRepository);
+
     createOffer = CreateOffer(offerRepository);
     counterOffer = CounterOffer(offerRepository);
-    acceptOffer = AcceptOffer(offerRepository, parcelRepository);
+    acceptOffer = AcceptOffer(
+      offerRepository,
+      parcelRepository,
+      tripRepository: tripRepository,
+      holdEscrow: holdEscrow,
+      deliveryRepository: deliveryRepository,
+    );
     rejectOffer = RejectOffer(offerRepository);
     getMyOffers = GetMyOffers(offerRepository);
   });
@@ -135,6 +184,21 @@ void main() {
       // Verify parcel-1 transitioned to matched
       final updatedParcelRes = await parcelRepository.getParcelById('parcel-1');
       expect(updatedParcelRes.getOrThrow().status, ParcelStatus.matched);
+
+      // Verify trip capacity is decremented & marked full when capacity reached
+      final updatedTripRes = await tripRepository.getTripById('trip-1');
+      final updatedTrip = updatedTripRes.getOrThrow();
+      expect(updatedTrip.bookedKg, 1.0);
+      expect(updatedTrip.status, TripStatus.full);
+
+      // Verify escrow is held from sender
+      final senderWallet = await walletRepository.getWallet('sender-1');
+      expect(senderWallet.getOrThrow().escrowBalance, acceptedOffer.price);
+
+      // Verify delivery is created
+      final deliveryRes = await deliveryRepository.getDeliveryById('offer-1');
+      expect(deliveryRes.isOk, isTrue);
+      expect(deliveryRes.getOrThrow().parcelId, 'parcel-1');
     });
 
     test('requires two-way confirmation: item is NOT matched until BOTH sender and traveller accept', () async {

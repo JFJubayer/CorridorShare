@@ -19,6 +19,7 @@ class InMemoryChatDataSource implements ChatDataSource {
 
   final OfferDataSource _offerDataSource;
   final List<ChatMessageDto> _messages;
+  final Set<String> _deletedConversations = <String>{};
   late final StreamController<List<ChatMessageDto>> _broadcastController;
 
   static List<ChatMessageDto> seedMessages() {
@@ -136,11 +137,27 @@ class InMemoryChatDataSource implements ChatDataSource {
 
   @override
   Future<ChatMessageDto> sendMessage(ChatMessageDto message) async {
+    _deletedConversations.remove(message.offerId);
     _messages.add(message);
     _broadcastController.add(
       _messages.where((m) => m.offerId == message.offerId).toList(),
     );
     return message;
+  }
+
+  @override
+  Future<void> deleteConversation(String offerId) async {
+    _deletedConversations.add(offerId);
+    _messages.removeWhere((m) => m.offerId == offerId);
+    _broadcastController.add(const <ChatMessageDto>[]);
+  }
+
+  @override
+  Future<void> deleteMessage(String offerId, String messageId) async {
+    _messages.removeWhere((m) => m.offerId == offerId && m.id == messageId);
+    _broadcastController.add(
+      _messages.where((m) => m.offerId == offerId).toList(),
+    );
   }
 
   @override
@@ -156,8 +173,11 @@ class InMemoryChatDataSource implements ChatDataSource {
   Future<List<ChatConversation>> getConversations(String currentUserId) async {
     final userOffers = await _offerDataSource.getOffersForUser(currentUserId);
     final conversations = <ChatConversation>[];
+    final seenIds = <String>{};
 
     for (final offer in userOffers) {
+      if (_deletedConversations.contains(offer.id)) continue;
+      seenIds.add(offer.id);
       final isSender = offer.senderId == currentUserId;
       final counterpartId = isSender ? offer.travellerId : offer.senderId;
       final counterpartName = isSender ? offer.travellerName : offer.senderName;
@@ -233,6 +253,57 @@ class InMemoryChatDataSource implements ChatDataSource {
           isVerified: isVerified,
           customTag: customTag,
           customTagType: customTagType,
+        ),
+      );
+    }
+
+    // Include pre-deal / direct conversations not tied to an Offer yet
+    final directIds = _messages
+        .map((m) => m.offerId)
+        .where((id) => !seenIds.contains(id) && !_deletedConversations.contains(id))
+        .toSet();
+
+    for (final convId in directIds) {
+      final msgs = _messages.where((m) => m.offerId == convId).toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      if (msgs.isEmpty) continue;
+
+      final isParticipant = msgs.any((m) => m.senderId == currentUserId) ||
+          convId == 'traveller_$currentUserId' ||
+          convId == 'sender_$currentUserId';
+      if (!isParticipant) continue;
+
+      final otherMsg = msgs.cast<ChatMessageDto?>().firstWhere(
+            (m) => m!.senderId != currentUserId,
+            orElse: () => null,
+          );
+      final counterpartId = otherMsg?.senderId ??
+          (convId.startsWith('traveller_')
+              ? convId.substring('traveller_'.length)
+              : (convId.startsWith('sender_')
+                  ? convId.substring('sender_'.length)
+                  : 'peer'));
+      final counterpartName = otherMsg?.senderName ??
+          (convId.startsWith('traveller_')
+              ? 'Traveller'
+              : (convId.startsWith('sender_') ? 'Sender' : 'Direct Chat'));
+
+      conversations.add(
+        ChatConversation(
+          offerId: convId,
+          counterpartId: counterpartId,
+          counterpartName: counterpartName,
+          parcelTitle: 'Direct inquiry',
+          fromDistrict: '',
+          toDistrict: '',
+          price: 0,
+          offerStatus: OfferStatus.pendingTraveller,
+          lastMessageText: msgs.first.text,
+          lastMessageTime: DateTime.tryParse(msgs.first.createdAt) ?? DateTime.now(),
+          unreadCount: 0,
+          isVerified: true,
+          customTag: 'Direct',
+          customTagType: 'pending',
         ),
       );
     }

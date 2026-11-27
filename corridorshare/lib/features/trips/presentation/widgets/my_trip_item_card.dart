@@ -1,8 +1,10 @@
 import 'package:corridorshare/core/router/app_router.dart';
 import 'package:corridorshare/core/theme/app_colors.dart';
 import 'package:corridorshare/features/matching/domain/services/route_match_engine.dart';
+import 'package:corridorshare/features/my_posts/domain/post_history_utils.dart';
 import 'package:corridorshare/features/parcels/presentation/providers/parcel_providers.dart';
 import 'package:corridorshare/features/trips/domain/entities/trip.dart';
+import 'package:corridorshare/features/trips/domain/entities/trip_status.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -83,24 +85,21 @@ class MyTripItemCard extends ConsumerWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFBDDC37),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: const Text(
-                  'Open',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.darkCharcoal,
-                  ),
-                ),
-              ),
+              _TripStatusBadge(trip: trip),
             ],
           ),
           const SizedBox(height: 3),
+          if (trip.fromArea.isNotEmpty || trip.toArea.isNotEmpty) ...<Widget>[
+            Text(
+              '${trip.fromArea.isNotEmpty ? trip.fromArea : trip.fromDistrict} → ${trip.toArea.isNotEmpty ? trip.toArea : trip.toDistrict}',
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.darkCharcoal,
+              ),
+            ),
+            const SizedBox(height: 2),
+          ],
 
           // Departure Date & Time
           Text(
@@ -208,6 +207,65 @@ class MyTripItemCard extends ConsumerWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _TripStatusBadge extends StatelessWidget {
+  const _TripStatusBadge({required this.trip});
+
+  final Trip trip;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool notMatched = isTripNotMatched(trip);
+    final Color bgColor;
+    final Color textColor;
+    final String label;
+
+    if (notMatched) {
+      bgColor = const Color(0xFFF3E7D6);
+      textColor = const Color(0xFF8C5A1B);
+      label = 'Not matched';
+    } else {
+      switch (trip.status) {
+        case TripStatus.open:
+          bgColor = const Color(0xFFBDDC37);
+          textColor = AppColors.darkCharcoal;
+          label = 'Open';
+        case TripStatus.full:
+          bgColor = const Color(0xFFEBE1B5);
+          textColor = AppColors.darkCharcoal;
+          label = 'Full';
+        case TripStatus.completed:
+          bgColor = const Color(0xFFC8EA3B);
+          textColor = AppColors.darkCharcoal;
+          label = 'Completed';
+        case TripStatus.cancelled:
+          bgColor = const Color(0xFFEBE8DC);
+          textColor = AppColors.ticketMutedText;
+          label = 'Cancelled';
+        case TripStatus.expired:
+          bgColor = const Color(0xFFF3E7D6);
+          textColor = const Color(0xFF8C5A1B);
+          label = 'Not matched';
+      }
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w800,
+          color: textColor,
+        ),
       ),
     );
   }

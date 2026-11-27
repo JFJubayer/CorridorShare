@@ -1,6 +1,7 @@
 import 'package:corridorshare/core/router/app_router.dart';
 import 'package:corridorshare/core/theme/app_colors.dart';
 import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
+import 'package:corridorshare/features/my_posts/domain/post_history_utils.dart';
 import 'package:corridorshare/features/parcels/domain/entities/parcel.dart';
 import 'package:corridorshare/features/parcels/domain/entities/parcel_status.dart';
 import 'package:corridorshare/features/parcels/presentation/providers/parcel_providers.dart';
@@ -67,6 +68,15 @@ class _MyPostsPageState extends ConsumerState<MyPostsPage>
           ),
         ),
         actions: <Widget>[
+          IconButton(
+            key: const Key('myPostsHistoryButton'),
+            tooltip: 'History',
+            icon: const Icon(
+              Icons.history_rounded,
+              color: AppColors.darkCharcoal,
+            ),
+            onPressed: () => context.push(AppRoutes.history),
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 16),
             child: Container(
@@ -213,7 +223,10 @@ class _SendingTab extends ConsumerWidget {
 
     return myParcelsAsync.when(
       data: (parcels) {
-        final displayItems = _buildParcelCards(parcels);
+        final now = DateTime.now();
+        final activeParcels =
+            parcels.where((p) => !isParcelPast(p, now: now)).toList();
+        final displayItems = _buildParcelCards(activeParcels);
 
         if (displayItems.isEmpty) {
           return Center(
@@ -335,7 +348,10 @@ class _CarryingTab extends ConsumerWidget {
 
     return myTripsAsync.when(
       data: (trips) {
-        if (trips.isEmpty) {
+        final now = DateTime.now();
+        final activeTrips =
+            trips.where((t) => !isTripPast(t, now: now)).toList();
+        if (activeTrips.isEmpty) {
           return Center(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -423,7 +439,7 @@ class _CarryingTab extends ConsumerWidget {
             ),
 
             // User's Trip Cards
-            ...trips.map((trip) => MyTripItemCard(trip: trip)),
+            ...activeTrips.map((trip) => MyTripItemCard(trip: trip)),
 
             // Section Header: CARRYING NOW
             const Padding(
@@ -579,6 +595,10 @@ class _MyParcelItemCard extends StatelessWidget {
         bgColor = const Color(0xFFC8EA3B);
         textColor = AppColors.darkCharcoal;
         label = 'Delivered';
+      case ParcelStatus.expired:
+        bgColor = const Color(0xFFF3E7D6);
+        textColor = const Color(0xFF8C5A1B);
+        label = 'Not matched';
       case ParcelStatus.cancelled:
         bgColor = const Color(0xFFEBE8DC);
         textColor = AppColors.ticketMutedText;
@@ -664,7 +684,7 @@ class _MyParcelItemCard extends StatelessWidget {
                 bgColor: const Color(0xFF16211A),
                 textColor: Colors.white,
                 onPressed: () {
-                  context.push('${AppRoutes.deals}?role=sender');
+                  context.push('${AppRoutes.deals}/${data.id}?role=sender');
                 },
               ),
             ),
@@ -679,7 +699,7 @@ class _MyParcelItemCard extends StatelessWidget {
             bgColor: const Color(0xFF16211A),
             textColor: Colors.white,
             onPressed: () {
-              context.push('${AppRoutes.deals}?role=sender');
+              context.push('${AppRoutes.deals}/${data.id}?role=sender');
             },
           ),
         );
@@ -687,6 +707,7 @@ class _MyParcelItemCard extends StatelessWidget {
       case ParcelStatus.disputed:
       case ParcelStatus.delivered:
       case ParcelStatus.cancelled:
+      case ParcelStatus.expired:
         return SizedBox(
           width: double.infinity,
           child: _ActionButton(
@@ -694,7 +715,7 @@ class _MyParcelItemCard extends StatelessWidget {
             bgColor: const Color(0xFFEFEEDA),
             textColor: AppColors.darkCharcoal,
             onPressed: () {
-              context.push('${AppRoutes.deals}?role=sender');
+              context.push('${AppRoutes.deals}/${data.id}?role=sender');
             },
           ),
         );

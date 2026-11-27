@@ -1,5 +1,6 @@
 import 'package:corridorshare/features/offers/domain/entities/offer.dart';
 import 'package:corridorshare/features/offers/domain/entities/offer_status.dart';
+import 'package:corridorshare/features/offers/domain/entities/offer_terms.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 part 'offer_dto.freezed.dart';
@@ -21,6 +22,10 @@ abstract class OfferDto with _$OfferDto {
     required double price,
     required String status,
     required String lastCounterBy,
+    @Default(1) int version,
+    Map<String, dynamic>? terms,
+    String? lastProposedBy,
+    String? expiresAt,
     @Default(5.0) double travellerRating,
     @Default(0) int travellerTripsCount,
     @Default(false) bool isTravellerVerified,
@@ -48,6 +53,10 @@ abstract class OfferDto with _$OfferDto {
         price: offer.price,
         status: offer.status.name,
         lastCounterBy: offer.lastCounterBy,
+        version: offer.version,
+        terms: offer.terms?.toJson(),
+        lastProposedBy: offer.lastProposedBy ?? offer.lastCounterBy,
+        expiresAt: offer.expiresAt?.toIso8601String(),
         travellerRating: offer.travellerRating,
         travellerTripsCount: offer.travellerTripsCount,
         isTravellerVerified: offer.isTravellerVerified,
@@ -75,9 +84,13 @@ extension OfferDtoX on OfferDto {
       price: price,
       status: OfferStatus.values.firstWhere(
         (e) => e.name == status,
-        orElse: () => OfferStatus.pendingTraveller,
+        orElse: () => OfferStatus.proposed,
       ),
       lastCounterBy: lastCounterBy,
+      version: version,
+      terms: terms != null ? OfferTerms.fromJson(terms!) : null,
+      lastProposedBy: lastProposedBy ?? lastCounterBy,
+      expiresAt: expiresAt != null ? DateTime.tryParse(expiresAt!) : null,
       travellerRating: travellerRating,
       travellerTripsCount: travellerTripsCount,
       isTravellerVerified: isTravellerVerified,

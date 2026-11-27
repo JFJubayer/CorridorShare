@@ -56,4 +56,31 @@ class ChatRepositoryImpl implements ChatRepository {
       return Err<List<ChatConversation>>(UnknownFailure(e.toString()));
     }
   }
+
+  @override
+  Future<Result<void>> deleteConversation(String offerId) async {
+    try {
+      await _dataSource.deleteConversation(offerId);
+      return const Ok<void>(null);
+    } on Failure catch (f) {
+      return Err<void>(f);
+    } catch (e) {
+      return Err<void>(UnknownFailure(e.toString()));
+    }
+  }
+
+  @override
+  Future<Result<void>> deleteMessage({
+    required String offerId,
+    required String messageId,
+  }) async {
+    try {
+      await _dataSource.deleteMessage(offerId, messageId);
+      return const Ok<void>(null);
+    } on Failure catch (f) {
+      return Err<void>(f);
+    } catch (e) {
+      return Err<void>(UnknownFailure(e.toString()));
+    }
+  }
 }

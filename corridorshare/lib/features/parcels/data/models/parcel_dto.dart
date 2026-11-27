@@ -22,14 +22,24 @@ abstract class ParcelDto with _$ParcelDto {
     @Default('medium') String size,
     required String deadline,
     required double offeredPrice,
+    @Default('') String receiverName,
+    @Default('') String receiverPhone,
     @Default('open') String status,
     @Default(false) bool hasProhibitedItemsDeclaration,
     String? note,
+    String? photoUrl,
     required String createdAt,
   }) = _ParcelDto;
 
-  factory ParcelDto.fromJson(Map<String, dynamic> json) =>
-      _$ParcelDtoFromJson(json);
+  factory ParcelDto.fromJson(Map<String, dynamic> json) {
+    final Map<String, dynamic> normalized = Map<String, dynamic>.from(json);
+    if (!normalized.containsKey('hasProhibitedItemsDeclaration') &&
+        normalized.containsKey('isDeclaredNoProhibited')) {
+      normalized['hasProhibitedItemsDeclaration'] =
+          normalized['isDeclaredNoProhibited'];
+    }
+    return _$ParcelDtoFromJson(normalized);
+  }
 
   factory ParcelDto.fromDomain(Parcel parcel) => ParcelDto(
         id: parcel.id,
@@ -45,9 +55,12 @@ abstract class ParcelDto with _$ParcelDto {
         size: parcel.size.name,
         deadline: parcel.deadline.toIso8601String(),
         offeredPrice: parcel.offeredPrice,
+        receiverName: parcel.receiverName,
+        receiverPhone: parcel.receiverPhone,
         status: parcel.status.name,
         hasProhibitedItemsDeclaration: parcel.hasProhibitedItemsDeclaration,
         note: parcel.note,
+        photoUrl: parcel.photoUrl,
         createdAt: parcel.createdAt.toIso8601String(),
       );
 }
@@ -71,13 +84,25 @@ extension ParcelDtoX on ParcelDto {
       ),
       deadline: DateTime.parse(deadline),
       offeredPrice: offeredPrice,
+      receiverName: receiverName,
+      receiverPhone: receiverPhone,
       status: ParcelStatus.values.firstWhere(
         (e) => e.name == status,
         orElse: () => ParcelStatus.open,
       ),
       hasProhibitedItemsDeclaration: hasProhibitedItemsDeclaration,
       note: note,
+      photoUrl: photoUrl,
       createdAt: DateTime.parse(createdAt),
     );
+  }
+
+  Map<String, dynamic> toJson() => _$ParcelDtoToJson(this as _ParcelDto);
+
+  Map<String, dynamic> toFirestoreMap() {
+    final map = toJson();
+    map['isDeclaredNoProhibited'] = hasProhibitedItemsDeclaration;
+    map['hasProhibitedItemsDeclaration'] = hasProhibitedItemsDeclaration;
+    return map;
   }
 }

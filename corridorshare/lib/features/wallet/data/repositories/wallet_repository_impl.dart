@@ -101,4 +101,19 @@ class WalletRepositoryImpl implements WalletRepository {
       return Err<WalletTransaction>(ServerFailure(e.toString()));
     }
   }
+
+  @override
+  Future<Result<WalletTransaction>> withdraw({
+    required String userId,
+    required double amount,
+  }) async {
+    try {
+      final tx = await _dataSource.withdraw(userId: userId, amount: amount);
+      return Ok<WalletTransaction>(tx.toDomain());
+    } on Failure catch (f) {
+      return Err<WalletTransaction>(f);
+    } catch (e) {
+      return Err<WalletTransaction>(ServerFailure(e.toString()));
+    }
+  }
 }

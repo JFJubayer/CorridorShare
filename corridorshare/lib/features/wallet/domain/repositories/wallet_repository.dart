@@ -29,4 +29,9 @@ abstract class WalletRepository {
     required double amount,
     required String referenceId,
   });
+
+  Future<Result<WalletTransaction>> withdraw({
+    required String userId,
+    required double amount,
+  });
 }

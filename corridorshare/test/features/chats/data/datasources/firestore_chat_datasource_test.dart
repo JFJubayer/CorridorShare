@@ -122,4 +122,86 @@ void main() {
     final rafiConvo = conversations.firstWhere((c) => c.offerId == 'offer-rafi');
     expect(rafiConvo.lastMessageText, equals('Important parcel note across restart.'));
   });
+
+  test('pre-deal direct chat works before an offer is created and persists participants',
+      () async {
+    final chatDs = FirestoreChatDataSource(
+      restService: fakeRest,
+      offerDataSource: offerDs,
+      seed: false,
+      storageFileName: testStorageFileName,
+    );
+
+    await chatDs.sendMessage(
+      ChatMessageDto(
+        id: 'msg-pre-1',
+        offerId: 'traveller_trav-99',
+        senderId: 'sender-1',
+        senderName: 'Tania',
+        text: 'Hi! Are you carrying small parcels?',
+        createdAt: DateTime.now().toIso8601String(),
+      ),
+    );
+
+    final convMeta = fakeRest.database['conversations/traveller_trav-99'];
+    expect(convMeta, isNotNull);
+    expect(convMeta?['participants'], containsAll(<String>['sender-1', 'trav-99']));
+
+    final senderConvos = await chatDs.getConversations('sender-1');
+    expect(senderConvos.any((c) => c.offerId == 'traveller_trav-99'), isTrue);
+
+    final travellerConvos = await chatDs.getConversations('trav-99');
+    expect(travellerConvos.any((c) => c.offerId == 'traveller_trav-99'), isTrue);
+  });
+
+  test('deleteConversation and deleteMessage remove chat history across restart',
+      () async {
+    final chatDs1 = FirestoreChatDataSource(
+      restService: fakeRest,
+      offerDataSource: offerDs,
+      seed: false,
+      storageFileName: testStorageFileName,
+    );
+
+    await chatDs1.sendMessage(
+      ChatMessageDto(
+        id: 'msg-del-1',
+        offerId: 'traveller_trav-50',
+        senderId: 'sender-1',
+        senderName: 'Tania',
+        text: 'First message',
+        createdAt: DateTime.now().toIso8601String(),
+      ),
+    );
+    await chatDs1.sendMessage(
+      ChatMessageDto(
+        id: 'msg-del-2',
+        offerId: 'traveller_trav-50',
+        senderId: 'sender-1',
+        senderName: 'Tania',
+        text: 'Second message',
+        createdAt: DateTime.now().add(const Duration(seconds: 1)).toIso8601String(),
+      ),
+    );
+
+    // Delete single message
+    await chatDs1.deleteMessage('traveller_trav-50', 'msg-del-1');
+    var msgs = await chatDs1.getMessagesStream('traveller_trav-50').first;
+    expect(msgs.map((m) => m.id).toList(), <String>['msg-del-2']);
+
+    // Delete entire conversation
+    await chatDs1.deleteConversation('traveller_trav-50');
+    msgs = await chatDs1.getMessagesStream('traveller_trav-50').first;
+    expect(msgs, isEmpty);
+
+    // Verify deletion persists across restart
+    final chatDs2 = FirestoreChatDataSource(
+      restService: fakeRest,
+      offerDataSource: offerDs,
+      seed: false,
+      storageFileName: testStorageFileName,
+    );
+    final convos = await chatDs2.getConversations('sender-1');
+    expect(convos.any((c) => c.offerId == 'traveller_trav-50'), isFalse);
+  });
 }

@@ -12,6 +12,8 @@ _UserDto _$UserDtoFromJson(Map<String, dynamic> json) => _UserDto(
   email: json['email'] as String? ?? '',
   name: json['name'] as String? ?? '',
   verified: json['verified'] as bool? ?? false,
+  isPhoneVerified: json['isPhoneVerified'] as bool? ?? false,
+  isIdentityApproved: json['isIdentityApproved'] as bool? ?? false,
   ratingAvg: (json['ratingAvg'] as num?)?.toDouble() ?? 0.0,
 );
 
@@ -21,5 +23,7 @@ Map<String, dynamic> _$UserDtoToJson(_UserDto instance) => <String, dynamic>{
   'email': instance.email,
   'name': instance.name,
   'verified': instance.verified,
+  'isPhoneVerified': instance.isPhoneVerified,
+  'isIdentityApproved': instance.isIdentityApproved,
   'ratingAvg': instance.ratingAvg,
 };

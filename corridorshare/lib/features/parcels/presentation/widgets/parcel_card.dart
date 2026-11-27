@@ -357,6 +357,10 @@ class _ParcelStatusLabel extends StatelessWidget {
         color = AppColors.danger;
         label = l10n.statusDisputed;
         break;
+      case ParcelStatus.expired:
+        color = Colors.grey;
+        label = 'Expired';
+        break;
     }
 
     return Text(

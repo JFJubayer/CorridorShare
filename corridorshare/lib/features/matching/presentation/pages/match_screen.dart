@@ -408,13 +408,8 @@ class _MatchScreenState extends ConsumerState<MatchScreen> {
                   createdAt: DateTime.now(),
                 ));
 
-      final bool isTripOwner = currentUserId == null
-          ? (trip.travellerId == 'fake-uid-test' ||
-              trip.travellerId == 'traveller-1' ||
-              trip.travellerId.isEmpty)
-          : (trip.travellerId == currentUserId ||
-              trip.travellerId == 'fake-uid-test' ||
-              currentUserId == 'fake-uid-test');
+      final bool isTripOwner = widget.tripId == null ||
+          (currentUserId != null && trip.travellerId == currentUserId);
 
       if (!isTripOwner) {
         return _buildAccessRestrictedScreen(
@@ -490,14 +485,8 @@ class _MatchScreenState extends ConsumerState<MatchScreen> {
 
     final parcel = _parcel;
     if (parcel != null) {
-      final bool isParcelOwner = currentUserId == null
-          ? (parcel.senderId == 'fake-uid-test' ||
-              parcel.senderId == 'sender-1' ||
-              parcel.senderId == 'sender-nila' ||
-              parcel.senderId.isEmpty)
-          : (parcel.senderId == currentUserId ||
-              parcel.senderId == 'fake-uid-test' ||
-              currentUserId == 'fake-uid-test');
+      final bool isParcelOwner =
+          currentUserId != null && parcel.senderId == currentUserId;
 
       if (!isParcelOwner) {
         return _buildAccessRestrictedScreen(
@@ -713,7 +702,7 @@ class _MatchScreenState extends ConsumerState<MatchScreen> {
                 onPressed: () async {
                   await context.push(AppRoutes.newTrip, extra: trip);
                   if (mounted) {
-                    _loadMatches();
+                    await _loadMatches();
                   }
                 },
                 style: FilledButton.styleFrom(
@@ -736,6 +725,17 @@ class _MatchScreenState extends ConsumerState<MatchScreen> {
             ],
           ),
           const SizedBox(height: 3),
+          if (trip.fromArea.isNotEmpty || trip.toArea.isNotEmpty) ...<Widget>[
+            Text(
+              '${trip.fromArea.isNotEmpty ? trip.fromArea : trip.fromDistrict} → ${trip.toArea.isNotEmpty ? trip.toArea : trip.toDistrict}',
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.darkCharcoal,
+              ),
+            ),
+            const SizedBox(height: 2),
+          ],
 
           // Date & Free Capacity
           Text(

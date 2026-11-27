@@ -28,4 +28,9 @@ abstract class WalletDataSource {
     required double amount,
     required String referenceId,
   });
+
+  Future<WalletTransactionDto> withdraw({
+    required String userId,
+    required double amount,
+  });
 }

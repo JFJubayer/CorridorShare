@@ -149,5 +149,35 @@ void main() {
     );
     expect(find.byIcon(Icons.info_outline_rounded), findsOneWidget);
   });
+
+  testWidgets('supports pre-deal chat without an offer and deleting chat',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(_buildHarness(offerId: 'traveller_trav-99'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Traveller'), findsOneWidget);
+    expect(find.text('Pre-deal chat'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('chatInputField')),
+      'Hello before making an offer!',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('chatSendButton')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Hello before making an offer!'), findsOneWidget);
+
+    // Open menu and delete chat
+    await tester.tap(find.byKey(const Key('chatOptionsMenuButton')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('deleteChatMenuItem')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirmDeleteChatDialogBtn')));
+    await tester.pumpAndSettle();
+  });
 }
 

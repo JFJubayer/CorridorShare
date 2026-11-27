@@ -11,33 +11,30 @@ part of 'parcel_dto.dart';
 
 // dart format off
 T _$identity<T>(T value) => value;
-
 /// @nodoc
 mixin _$ParcelDto {
 
- String get id; String get senderId; String get senderName; String get title; String get fromDistrict; String get fromArea; String get toDistrict; String get toArea; List<String> get categoryTags; double get weightKg; String get size; String get deadline; double get offeredPrice; String get status; bool get hasProhibitedItemsDeclaration; String? get note; String get createdAt;
+ String get id; String get senderId; String get senderName; String get title; String get fromDistrict; String get fromArea; String get toDistrict; String get toArea; List<String> get categoryTags; double get weightKg; String get size; String get deadline; double get offeredPrice; String get receiverName; String get receiverPhone; String get status; bool get hasProhibitedItemsDeclaration; String? get note; String? get photoUrl; String get createdAt;
 /// Create a copy of ParcelDto
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
 @pragma('vm:prefer-inline')
 $ParcelDtoCopyWith<ParcelDto> get copyWith => _$ParcelDtoCopyWithImpl<ParcelDto>(this as ParcelDto, _$identity);
 
-  /// Serializes this ParcelDto to a JSON map.
-  Map<String, dynamic> toJson();
 
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ParcelDto&&(identical(other.id, id) || other.id == id)&&(identical(other.senderId, senderId) || other.senderId == senderId)&&(identical(other.senderName, senderName) || other.senderName == senderName)&&(identical(other.title, title) || other.title == title)&&(identical(other.fromDistrict, fromDistrict) || other.fromDistrict == fromDistrict)&&(identical(other.fromArea, fromArea) || other.fromArea == fromArea)&&(identical(other.toDistrict, toDistrict) || other.toDistrict == toDistrict)&&(identical(other.toArea, toArea) || other.toArea == toArea)&&const DeepCollectionEquality().equals(other.categoryTags, categoryTags)&&(identical(other.weightKg, weightKg) || other.weightKg == weightKg)&&(identical(other.size, size) || other.size == size)&&(identical(other.deadline, deadline) || other.deadline == deadline)&&(identical(other.offeredPrice, offeredPrice) || other.offeredPrice == offeredPrice)&&(identical(other.status, status) || other.status == status)&&(identical(other.hasProhibitedItemsDeclaration, hasProhibitedItemsDeclaration) || other.hasProhibitedItemsDeclaration == hasProhibitedItemsDeclaration)&&(identical(other.note, note) || other.note == note)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ParcelDto&&(identical(other.id, id) || other.id == id)&&(identical(other.senderId, senderId) || other.senderId == senderId)&&(identical(other.senderName, senderName) || other.senderName == senderName)&&(identical(other.title, title) || other.title == title)&&(identical(other.fromDistrict, fromDistrict) || other.fromDistrict == fromDistrict)&&(identical(other.fromArea, fromArea) || other.fromArea == fromArea)&&(identical(other.toDistrict, toDistrict) || other.toDistrict == toDistrict)&&(identical(other.toArea, toArea) || other.toArea == toArea)&&const DeepCollectionEquality().equals(other.categoryTags, categoryTags)&&(identical(other.weightKg, weightKg) || other.weightKg == weightKg)&&(identical(other.size, size) || other.size == size)&&(identical(other.deadline, deadline) || other.deadline == deadline)&&(identical(other.offeredPrice, offeredPrice) || other.offeredPrice == offeredPrice)&&(identical(other.receiverName, receiverName) || other.receiverName == receiverName)&&(identical(other.receiverPhone, receiverPhone) || other.receiverPhone == receiverPhone)&&(identical(other.status, status) || other.status == status)&&(identical(other.hasProhibitedItemsDeclaration, hasProhibitedItemsDeclaration) || other.hasProhibitedItemsDeclaration == hasProhibitedItemsDeclaration)&&(identical(other.note, note) || other.note == note)&&(identical(other.photoUrl, photoUrl) || other.photoUrl == photoUrl)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt));
 }
 
-@JsonKey(includeFromJson: false, includeToJson: false)
+
 @override
-int get hashCode => Object.hash(runtimeType,id,senderId,senderName,title,fromDistrict,fromArea,toDistrict,toArea,const DeepCollectionEquality().hash(categoryTags),weightKg,size,deadline,offeredPrice,status,hasProhibitedItemsDeclaration,note,createdAt);
+int get hashCode => Object.hashAll([runtimeType,id,senderId,senderName,title,fromDistrict,fromArea,toDistrict,toArea,const DeepCollectionEquality().hash(categoryTags),weightKg,size,deadline,offeredPrice,receiverName,receiverPhone,status,hasProhibitedItemsDeclaration,note,photoUrl,createdAt]);
 
 @override
 String toString() {
-  return 'ParcelDto(id: $id, senderId: $senderId, senderName: $senderName, title: $title, fromDistrict: $fromDistrict, fromArea: $fromArea, toDistrict: $toDistrict, toArea: $toArea, categoryTags: $categoryTags, weightKg: $weightKg, size: $size, deadline: $deadline, offeredPrice: $offeredPrice, status: $status, hasProhibitedItemsDeclaration: $hasProhibitedItemsDeclaration, note: $note, createdAt: $createdAt)';
+  return 'ParcelDto(id: $id, senderId: $senderId, senderName: $senderName, title: $title, fromDistrict: $fromDistrict, fromArea: $fromArea, toDistrict: $toDistrict, toArea: $toArea, categoryTags: $categoryTags, weightKg: $weightKg, size: $size, deadline: $deadline, offeredPrice: $offeredPrice, receiverName: $receiverName, receiverPhone: $receiverPhone, status: $status, hasProhibitedItemsDeclaration: $hasProhibitedItemsDeclaration, note: $note, photoUrl: $photoUrl, createdAt: $createdAt)';
 }
 
 
@@ -48,7 +45,7 @@ abstract mixin class $ParcelDtoCopyWith<$Res>  {
   factory $ParcelDtoCopyWith(ParcelDto value, $Res Function(ParcelDto) _then) = _$ParcelDtoCopyWithImpl;
 @useResult
 $Res call({
- String id, String senderId, String senderName, String title, String fromDistrict, String fromArea, String toDistrict, String toArea, List<String> categoryTags, double weightKg, String size, String deadline, double offeredPrice, String status, bool hasProhibitedItemsDeclaration, String? note, String createdAt
+ String id, String senderId, String senderName, String title, String fromDistrict, String fromArea, String toDistrict, String toArea, List<String> categoryTags, double weightKg, String size, String deadline, double offeredPrice, String receiverName, String receiverPhone, String status, bool hasProhibitedItemsDeclaration, String? note, String? photoUrl, String createdAt
 });
 
 
@@ -65,7 +62,7 @@ class _$ParcelDtoCopyWithImpl<$Res>
 
 /// Create a copy of ParcelDto
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? senderId = null,Object? senderName = null,Object? title = null,Object? fromDistrict = null,Object? fromArea = null,Object? toDistrict = null,Object? toArea = null,Object? categoryTags = null,Object? weightKg = null,Object? size = null,Object? deadline = null,Object? offeredPrice = null,Object? status = null,Object? hasProhibitedItemsDeclaration = null,Object? note = freezed,Object? createdAt = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? senderId = null,Object? senderName = null,Object? title = null,Object? fromDistrict = null,Object? fromArea = null,Object? toDistrict = null,Object? toArea = null,Object? categoryTags = null,Object? weightKg = null,Object? size = null,Object? deadline = null,Object? offeredPrice = null,Object? receiverName = null,Object? receiverPhone = null,Object? status = null,Object? hasProhibitedItemsDeclaration = null,Object? note = freezed,Object? photoUrl = freezed,Object? createdAt = null,}) {
   return _then(_self.copyWith(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,senderId: null == senderId ? _self.senderId : senderId // ignore: cast_nullable_to_non_nullable
@@ -80,9 +77,12 @@ as List<String>,weightKg: null == weightKg ? _self.weightKg : weightKg // ignore
 as double,size: null == size ? _self.size : size // ignore: cast_nullable_to_non_nullable
 as String,deadline: null == deadline ? _self.deadline : deadline // ignore: cast_nullable_to_non_nullable
 as String,offeredPrice: null == offeredPrice ? _self.offeredPrice : offeredPrice // ignore: cast_nullable_to_non_nullable
-as double,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
+as double,receiverName: null == receiverName ? _self.receiverName : receiverName // ignore: cast_nullable_to_non_nullable
+as String,receiverPhone: null == receiverPhone ? _self.receiverPhone : receiverPhone // ignore: cast_nullable_to_non_nullable
+as String,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
 as String,hasProhibitedItemsDeclaration: null == hasProhibitedItemsDeclaration ? _self.hasProhibitedItemsDeclaration : hasProhibitedItemsDeclaration // ignore: cast_nullable_to_non_nullable
 as bool,note: freezed == note ? _self.note : note // ignore: cast_nullable_to_non_nullable
+as String?,photoUrl: freezed == photoUrl ? _self.photoUrl : photoUrl // ignore: cast_nullable_to_non_nullable
 as String?,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as String,
   ));
@@ -169,10 +169,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String senderId,  String senderName,  String title,  String fromDistrict,  String fromArea,  String toDistrict,  String toArea,  List<String> categoryTags,  double weightKg,  String size,  String deadline,  double offeredPrice,  String status,  bool hasProhibitedItemsDeclaration,  String? note,  String createdAt)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String senderId,  String senderName,  String title,  String fromDistrict,  String fromArea,  String toDistrict,  String toArea,  List<String> categoryTags,  double weightKg,  String size,  String deadline,  double offeredPrice,  String receiverName,  String receiverPhone,  String status,  bool hasProhibitedItemsDeclaration,  String? note,  String? photoUrl,  String createdAt)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _ParcelDto() when $default != null:
-return $default(_that.id,_that.senderId,_that.senderName,_that.title,_that.fromDistrict,_that.fromArea,_that.toDistrict,_that.toArea,_that.categoryTags,_that.weightKg,_that.size,_that.deadline,_that.offeredPrice,_that.status,_that.hasProhibitedItemsDeclaration,_that.note,_that.createdAt);case _:
+return $default(_that.id,_that.senderId,_that.senderName,_that.title,_that.fromDistrict,_that.fromArea,_that.toDistrict,_that.toArea,_that.categoryTags,_that.weightKg,_that.size,_that.deadline,_that.offeredPrice,_that.receiverName,_that.receiverPhone,_that.status,_that.hasProhibitedItemsDeclaration,_that.note,_that.photoUrl,_that.createdAt);case _:
   return orElse();
 
 }
@@ -190,10 +190,10 @@ return $default(_that.id,_that.senderId,_that.senderName,_that.title,_that.fromD
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String senderId,  String senderName,  String title,  String fromDistrict,  String fromArea,  String toDistrict,  String toArea,  List<String> categoryTags,  double weightKg,  String size,  String deadline,  double offeredPrice,  String status,  bool hasProhibitedItemsDeclaration,  String? note,  String createdAt)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String senderId,  String senderName,  String title,  String fromDistrict,  String fromArea,  String toDistrict,  String toArea,  List<String> categoryTags,  double weightKg,  String size,  String deadline,  double offeredPrice,  String receiverName,  String receiverPhone,  String status,  bool hasProhibitedItemsDeclaration,  String? note,  String? photoUrl,  String createdAt)  $default,) {final _that = this;
 switch (_that) {
 case _ParcelDto():
-return $default(_that.id,_that.senderId,_that.senderName,_that.title,_that.fromDistrict,_that.fromArea,_that.toDistrict,_that.toArea,_that.categoryTags,_that.weightKg,_that.size,_that.deadline,_that.offeredPrice,_that.status,_that.hasProhibitedItemsDeclaration,_that.note,_that.createdAt);case _:
+return $default(_that.id,_that.senderId,_that.senderName,_that.title,_that.fromDistrict,_that.fromArea,_that.toDistrict,_that.toArea,_that.categoryTags,_that.weightKg,_that.size,_that.deadline,_that.offeredPrice,_that.receiverName,_that.receiverPhone,_that.status,_that.hasProhibitedItemsDeclaration,_that.note,_that.photoUrl,_that.createdAt);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -210,10 +210,10 @@ return $default(_that.id,_that.senderId,_that.senderName,_that.title,_that.fromD
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String senderId,  String senderName,  String title,  String fromDistrict,  String fromArea,  String toDistrict,  String toArea,  List<String> categoryTags,  double weightKg,  String size,  String deadline,  double offeredPrice,  String status,  bool hasProhibitedItemsDeclaration,  String? note,  String createdAt)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String senderId,  String senderName,  String title,  String fromDistrict,  String fromArea,  String toDistrict,  String toArea,  List<String> categoryTags,  double weightKg,  String size,  String deadline,  double offeredPrice,  String receiverName,  String receiverPhone,  String status,  bool hasProhibitedItemsDeclaration,  String? note,  String? photoUrl,  String createdAt)?  $default,) {final _that = this;
 switch (_that) {
 case _ParcelDto() when $default != null:
-return $default(_that.id,_that.senderId,_that.senderName,_that.title,_that.fromDistrict,_that.fromArea,_that.toDistrict,_that.toArea,_that.categoryTags,_that.weightKg,_that.size,_that.deadline,_that.offeredPrice,_that.status,_that.hasProhibitedItemsDeclaration,_that.note,_that.createdAt);case _:
+return $default(_that.id,_that.senderId,_that.senderName,_that.title,_that.fromDistrict,_that.fromArea,_that.toDistrict,_that.toArea,_that.categoryTags,_that.weightKg,_that.size,_that.deadline,_that.offeredPrice,_that.receiverName,_that.receiverPhone,_that.status,_that.hasProhibitedItemsDeclaration,_that.note,_that.photoUrl,_that.createdAt);case _:
   return null;
 
 }
@@ -222,11 +222,11 @@ return $default(_that.id,_that.senderId,_that.senderName,_that.title,_that.fromD
 }
 
 /// @nodoc
-@JsonSerializable()
+
 
 class _ParcelDto implements ParcelDto {
-  const _ParcelDto({required this.id, required this.senderId, required this.senderName, required this.title, required this.fromDistrict, required this.fromArea, required this.toDistrict, required this.toArea, final  List<String> categoryTags = const <String>[], required this.weightKg, this.size = 'medium', required this.deadline, required this.offeredPrice, this.status = 'open', this.hasProhibitedItemsDeclaration = false, this.note, required this.createdAt}): _categoryTags = categoryTags;
-  factory _ParcelDto.fromJson(Map<String, dynamic> json) => _$ParcelDtoFromJson(json);
+  const _ParcelDto({required this.id, required this.senderId, required this.senderName, required this.title, required this.fromDistrict, required this.fromArea, required this.toDistrict, required this.toArea, final  List<String> categoryTags = const <String>[], required this.weightKg, this.size = 'medium', required this.deadline, required this.offeredPrice, this.receiverName = '', this.receiverPhone = '', this.status = 'open', this.hasProhibitedItemsDeclaration = false, this.note, this.photoUrl, required this.createdAt}): _categoryTags = categoryTags;
+  
 
 @override final  String id;
 @override final  String senderId;
@@ -247,9 +247,12 @@ class _ParcelDto implements ParcelDto {
 @override@JsonKey() final  String size;
 @override final  String deadline;
 @override final  double offeredPrice;
+@override@JsonKey() final  String receiverName;
+@override@JsonKey() final  String receiverPhone;
 @override@JsonKey() final  String status;
 @override@JsonKey() final  bool hasProhibitedItemsDeclaration;
 @override final  String? note;
+@override final  String? photoUrl;
 @override final  String createdAt;
 
 /// Create a copy of ParcelDto
@@ -258,23 +261,20 @@ class _ParcelDto implements ParcelDto {
 @pragma('vm:prefer-inline')
 _$ParcelDtoCopyWith<_ParcelDto> get copyWith => __$ParcelDtoCopyWithImpl<_ParcelDto>(this, _$identity);
 
-@override
-Map<String, dynamic> toJson() {
-  return _$ParcelDtoToJson(this, );
-}
+
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ParcelDto&&(identical(other.id, id) || other.id == id)&&(identical(other.senderId, senderId) || other.senderId == senderId)&&(identical(other.senderName, senderName) || other.senderName == senderName)&&(identical(other.title, title) || other.title == title)&&(identical(other.fromDistrict, fromDistrict) || other.fromDistrict == fromDistrict)&&(identical(other.fromArea, fromArea) || other.fromArea == fromArea)&&(identical(other.toDistrict, toDistrict) || other.toDistrict == toDistrict)&&(identical(other.toArea, toArea) || other.toArea == toArea)&&const DeepCollectionEquality().equals(other._categoryTags, _categoryTags)&&(identical(other.weightKg, weightKg) || other.weightKg == weightKg)&&(identical(other.size, size) || other.size == size)&&(identical(other.deadline, deadline) || other.deadline == deadline)&&(identical(other.offeredPrice, offeredPrice) || other.offeredPrice == offeredPrice)&&(identical(other.status, status) || other.status == status)&&(identical(other.hasProhibitedItemsDeclaration, hasProhibitedItemsDeclaration) || other.hasProhibitedItemsDeclaration == hasProhibitedItemsDeclaration)&&(identical(other.note, note) || other.note == note)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ParcelDto&&(identical(other.id, id) || other.id == id)&&(identical(other.senderId, senderId) || other.senderId == senderId)&&(identical(other.senderName, senderName) || other.senderName == senderName)&&(identical(other.title, title) || other.title == title)&&(identical(other.fromDistrict, fromDistrict) || other.fromDistrict == fromDistrict)&&(identical(other.fromArea, fromArea) || other.fromArea == fromArea)&&(identical(other.toDistrict, toDistrict) || other.toDistrict == toDistrict)&&(identical(other.toArea, toArea) || other.toArea == toArea)&&const DeepCollectionEquality().equals(other._categoryTags, _categoryTags)&&(identical(other.weightKg, weightKg) || other.weightKg == weightKg)&&(identical(other.size, size) || other.size == size)&&(identical(other.deadline, deadline) || other.deadline == deadline)&&(identical(other.offeredPrice, offeredPrice) || other.offeredPrice == offeredPrice)&&(identical(other.receiverName, receiverName) || other.receiverName == receiverName)&&(identical(other.receiverPhone, receiverPhone) || other.receiverPhone == receiverPhone)&&(identical(other.status, status) || other.status == status)&&(identical(other.hasProhibitedItemsDeclaration, hasProhibitedItemsDeclaration) || other.hasProhibitedItemsDeclaration == hasProhibitedItemsDeclaration)&&(identical(other.note, note) || other.note == note)&&(identical(other.photoUrl, photoUrl) || other.photoUrl == photoUrl)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt));
 }
 
-@JsonKey(includeFromJson: false, includeToJson: false)
+
 @override
-int get hashCode => Object.hash(runtimeType,id,senderId,senderName,title,fromDistrict,fromArea,toDistrict,toArea,const DeepCollectionEquality().hash(_categoryTags),weightKg,size,deadline,offeredPrice,status,hasProhibitedItemsDeclaration,note,createdAt);
+int get hashCode => Object.hashAll([runtimeType,id,senderId,senderName,title,fromDistrict,fromArea,toDistrict,toArea,const DeepCollectionEquality().hash(_categoryTags),weightKg,size,deadline,offeredPrice,receiverName,receiverPhone,status,hasProhibitedItemsDeclaration,note,photoUrl,createdAt]);
 
 @override
 String toString() {
-  return 'ParcelDto(id: $id, senderId: $senderId, senderName: $senderName, title: $title, fromDistrict: $fromDistrict, fromArea: $fromArea, toDistrict: $toDistrict, toArea: $toArea, categoryTags: $categoryTags, weightKg: $weightKg, size: $size, deadline: $deadline, offeredPrice: $offeredPrice, status: $status, hasProhibitedItemsDeclaration: $hasProhibitedItemsDeclaration, note: $note, createdAt: $createdAt)';
+  return 'ParcelDto(id: $id, senderId: $senderId, senderName: $senderName, title: $title, fromDistrict: $fromDistrict, fromArea: $fromArea, toDistrict: $toDistrict, toArea: $toArea, categoryTags: $categoryTags, weightKg: $weightKg, size: $size, deadline: $deadline, offeredPrice: $offeredPrice, receiverName: $receiverName, receiverPhone: $receiverPhone, status: $status, hasProhibitedItemsDeclaration: $hasProhibitedItemsDeclaration, note: $note, photoUrl: $photoUrl, createdAt: $createdAt)';
 }
 
 
@@ -285,7 +285,7 @@ abstract mixin class _$ParcelDtoCopyWith<$Res> implements $ParcelDtoCopyWith<$Re
   factory _$ParcelDtoCopyWith(_ParcelDto value, $Res Function(_ParcelDto) _then) = __$ParcelDtoCopyWithImpl;
 @override @useResult
 $Res call({
- String id, String senderId, String senderName, String title, String fromDistrict, String fromArea, String toDistrict, String toArea, List<String> categoryTags, double weightKg, String size, String deadline, double offeredPrice, String status, bool hasProhibitedItemsDeclaration, String? note, String createdAt
+ String id, String senderId, String senderName, String title, String fromDistrict, String fromArea, String toDistrict, String toArea, List<String> categoryTags, double weightKg, String size, String deadline, double offeredPrice, String receiverName, String receiverPhone, String status, bool hasProhibitedItemsDeclaration, String? note, String? photoUrl, String createdAt
 });
 
 
@@ -302,7 +302,7 @@ class __$ParcelDtoCopyWithImpl<$Res>
 
 /// Create a copy of ParcelDto
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? senderId = null,Object? senderName = null,Object? title = null,Object? fromDistrict = null,Object? fromArea = null,Object? toDistrict = null,Object? toArea = null,Object? categoryTags = null,Object? weightKg = null,Object? size = null,Object? deadline = null,Object? offeredPrice = null,Object? status = null,Object? hasProhibitedItemsDeclaration = null,Object? note = freezed,Object? createdAt = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? senderId = null,Object? senderName = null,Object? title = null,Object? fromDistrict = null,Object? fromArea = null,Object? toDistrict = null,Object? toArea = null,Object? categoryTags = null,Object? weightKg = null,Object? size = null,Object? deadline = null,Object? offeredPrice = null,Object? receiverName = null,Object? receiverPhone = null,Object? status = null,Object? hasProhibitedItemsDeclaration = null,Object? note = freezed,Object? photoUrl = freezed,Object? createdAt = null,}) {
   return _then(_ParcelDto(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,senderId: null == senderId ? _self.senderId : senderId // ignore: cast_nullable_to_non_nullable
@@ -317,9 +317,12 @@ as List<String>,weightKg: null == weightKg ? _self.weightKg : weightKg // ignore
 as double,size: null == size ? _self.size : size // ignore: cast_nullable_to_non_nullable
 as String,deadline: null == deadline ? _self.deadline : deadline // ignore: cast_nullable_to_non_nullable
 as String,offeredPrice: null == offeredPrice ? _self.offeredPrice : offeredPrice // ignore: cast_nullable_to_non_nullable
-as double,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
+as double,receiverName: null == receiverName ? _self.receiverName : receiverName // ignore: cast_nullable_to_non_nullable
+as String,receiverPhone: null == receiverPhone ? _self.receiverPhone : receiverPhone // ignore: cast_nullable_to_non_nullable
+as String,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
 as String,hasProhibitedItemsDeclaration: null == hasProhibitedItemsDeclaration ? _self.hasProhibitedItemsDeclaration : hasProhibitedItemsDeclaration // ignore: cast_nullable_to_non_nullable
 as bool,note: freezed == note ? _self.note : note // ignore: cast_nullable_to_non_nullable
+as String?,photoUrl: freezed == photoUrl ? _self.photoUrl : photoUrl // ignore: cast_nullable_to_non_nullable
 as String?,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as String,
   ));

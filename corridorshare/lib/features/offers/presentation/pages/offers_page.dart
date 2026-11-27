@@ -6,6 +6,7 @@ import 'package:corridorshare/features/offers/domain/entities/offer_status.dart'
 import 'package:corridorshare/features/offers/presentation/providers/offer_providers.dart';
 import 'package:corridorshare/features/offers/presentation/widgets/counter_offer_sheet.dart';
 import 'package:corridorshare/features/offers/presentation/widgets/raise_budget_sheet.dart';
+import 'package:corridorshare/features/offers/presentation/widgets/terms_summary_dialog.dart';
 import 'package:corridorshare/features/parcels/domain/entities/parcel.dart';
 import 'package:corridorshare/features/parcels/domain/entities/parcel_size.dart';
 import 'package:corridorshare/features/parcels/domain/entities/parcel_status.dart';
@@ -103,28 +104,12 @@ class _OffersPageState extends ConsumerState<OffersPage> {
   }
 
   Future<void> _handleAcceptOffer(Offer offer) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFFF6F5EE),
-        title: const Text('Accept offer?'),
-        content: Text(
-          'Accept offer of ৳${offer.price.toInt()} from ${offer.travellerName}?',
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF16211A),
-            ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Accept'),
-          ),
-        ],
-      ),
+    final confirmed = await TermsSummaryDialog.show(
+      context,
+      offer: offer,
+      isProposer: false,
+      receiverName: _parcel?.receiverName,
+      receiverPhone: _parcel?.receiverPhone,
     );
 
     if (confirmed != true) return;

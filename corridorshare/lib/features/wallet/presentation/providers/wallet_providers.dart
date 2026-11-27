@@ -62,6 +62,29 @@ class WalletActionController extends StateNotifier<AsyncValue<void>> {
       },
     );
   }
+
+  Future<bool> withdraw({
+    required String userId,
+    required double amount,
+  }) async {
+    state = const AsyncValue<void>.loading();
+    final repo = _ref.read(walletRepositoryProvider);
+    final result = await repo.withdraw(
+      userId: userId,
+      amount: amount,
+    );
+    return result.fold(
+      (_) {
+        state = const AsyncValue<void>.data(null);
+        _ref.invalidate(userWalletProvider(userId));
+        return true;
+      },
+      (failure) {
+        state = AsyncValue<void>.error(failure, StackTrace.current);
+        return false;
+      },
+    );
+  }
 }
 
 final walletActionControllerProvider =

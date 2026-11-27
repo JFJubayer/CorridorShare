@@ -1,5 +1,6 @@
 import 'package:corridorshare/core/theme/app_colors.dart';
 import 'package:corridorshare/features/trips/domain/entities/trip.dart';
+import 'package:corridorshare/features/trips/domain/entities/trip_medium.dart';
 import 'package:corridorshare/features/trips/domain/entities/trip_status.dart';
 import 'package:corridorshare/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -19,6 +20,28 @@ class TripCard extends StatelessWidget {
     if (district.isEmpty) return 'LOC';
     final cleaned = district.trim().toUpperCase();
     return cleaned.length >= 3 ? cleaned.substring(0, 3) : cleaned;
+  }
+
+  IconData _ribbonIcon(TripMedium medium) {
+    switch (medium) {
+      case TripMedium.bus:
+        return Icons.directions_bus;
+      case TripMedium.train:
+        return Icons.train;
+      case TripMedium.plane:
+        return Icons.flight;
+    }
+  }
+
+  IconData _transitIcon(TripMedium medium) {
+    switch (medium) {
+      case TripMedium.bus:
+        return Icons.directions_bus;
+      case TripMedium.train:
+        return Icons.train;
+      case TripMedium.plane:
+        return Icons.flight_takeoff;
+    }
   }
 
   @override
@@ -88,8 +111,8 @@ class TripCard extends StatelessWidget {
                           color: AppColors.darkCharcoal,
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(
-                          Icons.flight,
+                        child: Icon(
+                          _ribbonIcon(trip.medium),
                           color: Colors.white,
                           size: 16,
                         ),
@@ -148,8 +171,8 @@ class TripCard extends StatelessWidget {
                                     color: Color(0xFFF0EEE4),
                                     shape: BoxShape.circle,
                                   ),
-                                  child: const Icon(
-                                    Icons.flight_takeoff,
+                                  child: Icon(
+                                    _transitIcon(trip.medium),
                                     size: 16,
                                     color: AppColors.darkCharcoal,
                                   ),
@@ -388,6 +411,10 @@ class _StatusLabel extends StatelessWidget {
       case TripStatus.cancelled:
         color = AppColors.danger;
         label = l10n.statusCancelled;
+        break;
+      case TripStatus.expired:
+        color = Colors.grey;
+        label = 'Expired';
         break;
     }
 

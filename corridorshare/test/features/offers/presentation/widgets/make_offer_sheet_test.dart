@@ -1,4 +1,3 @@
-import 'package:corridorshare/core/theme/app_colors.dart';
 import 'package:corridorshare/features/offers/presentation/widgets/make_offer_sheet.dart';
 import 'package:corridorshare/features/parcels/domain/entities/parcel.dart';
 import 'package:corridorshare/features/trips/domain/entities/trip.dart';

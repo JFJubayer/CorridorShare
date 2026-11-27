@@ -1298,9 +1298,8 @@ class _TripsFeedSliver extends ConsumerWidget {
               return TripCard(
                 trip: trip,
                 onTap: () {
-                  final isOwner = currentUser != null &&
-                      (trip.travellerId == currentUser.id ||
-                          trip.travellerId == 'fake-uid-test');
+                  final isOwner =
+                      currentUser != null && trip.travellerId == currentUser.id;
                   if (isOwner) {
                     context.push('${AppRoutes.match}?tripId=${trip.id}');
                   } else {
@@ -1453,9 +1452,8 @@ class _ParcelsFeedSliver extends ConsumerWidget {
               return ParcelCard(
                 parcel: parcel,
                 onTap: () {
-                  final isOwner = currentUser != null &&
-                      (parcel.senderId == currentUser.id ||
-                          parcel.senderId == 'fake-uid-test');
+                  final isOwner =
+                      currentUser != null && parcel.senderId == currentUser.id;
                   if (isOwner) {
                     context.push('${AppRoutes.offers}?parcelId=${parcel.id}',
                         extra: parcel);

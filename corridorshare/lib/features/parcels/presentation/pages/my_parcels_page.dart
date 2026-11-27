@@ -597,9 +597,10 @@ class _MyParcelItemCard extends StatelessWidget {
         textColor = AppColors.darkCharcoal;
         label = 'Delivered';
       case ParcelStatus.cancelled:
+      case ParcelStatus.expired:
         bgColor = const Color(0xFFEBE8DC);
         textColor = AppColors.ticketMutedText;
-        label = 'Cancelled';
+        label = status == ParcelStatus.expired ? 'Expired' : 'Cancelled';
     }
 
     return Container(
@@ -681,7 +682,7 @@ class _MyParcelItemCard extends StatelessWidget {
                 bgColor: const Color(0xFF16211A),
                 textColor: Colors.white,
                 onPressed: () {
-                  context.push('${AppRoutes.deals}?role=sender');
+                  context.push('${AppRoutes.deals}/${parcel?.id ?? ""}?role=sender');
                 },
               ),
             ),
@@ -696,7 +697,7 @@ class _MyParcelItemCard extends StatelessWidget {
             bgColor: const Color(0xFF16211A),
             textColor: Colors.white,
             onPressed: () {
-              context.push('${AppRoutes.deals}?role=sender');
+              context.push('${AppRoutes.deals}/${parcel?.id ?? ""}?role=sender');
             },
           ),
         );
@@ -704,6 +705,7 @@ class _MyParcelItemCard extends StatelessWidget {
       case ParcelStatus.disputed:
       case ParcelStatus.delivered:
       case ParcelStatus.cancelled:
+      case ParcelStatus.expired:
         return SizedBox(
           width: double.infinity,
           child: _ActionButton(
@@ -711,7 +713,7 @@ class _MyParcelItemCard extends StatelessWidget {
             bgColor: const Color(0xFFEFEEDA),
             textColor: AppColors.darkCharcoal,
             onPressed: () {
-              context.push('${AppRoutes.deals}?role=sender');
+              context.push('${AppRoutes.deals}/${parcel?.id ?? ""}?role=sender');
             },
           ),
         );

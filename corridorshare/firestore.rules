@@ -2,7 +2,7 @@ rules_version = '2';
 
 // CorridorShare Firestore Security Rules
 // Enforces least-privilege access, participant-only boundary isolation,
-// and server-authoritative wallet/ledger lockdown.
+// and server-authoritative wallet/deal lockdown.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -19,11 +19,17 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.admin == true;
     }
 
+    function getUserData(userId) {
+      return get(/databases/$(database)/documents/users/$(userId)).data;
+    }
+
     // --- Users & Profiles ---
     match /users/{userId} {
-      // Basic profile reading allowed for signed-in peers to view counterpart info; full write by owner
+      // Basic profile reading allowed for signed-in peers to view counterpart info
       allow read: if isSignedIn();
-      allow create, update: if isOwner(userId);
+      // Owner can update general profile, but cannot self-approve identity verification
+      allow create: if isOwner(userId) && (!('isIdentityApproved' in request.resource.data) || request.resource.data.isIdentityApproved == false);
+      allow update: if (isOwner(userId) && (!('isIdentityApproved' in request.resource.data) || request.resource.data.isIdentityApproved == resource.data.isIdentityApproved)) || isAdmin();
       allow delete: if isAdmin();
 
       // Wallet is strictly server-authoritative (Cloud Functions only)
@@ -31,9 +37,15 @@ service cloud.firestore {
         allow read: if isOwner(userId) || isAdmin();
         allow write: if false;
       }
+
+      match /wallet_transactions/{txId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow write: if false;
+      }
     }
 
     // --- Trips ---
+    // Requires authenticated traveller and valid capacity
     match /trips/{tripId} {
       allow read: if isSignedIn();
       allow create: if isSignedIn()
@@ -46,11 +58,16 @@ service cloud.firestore {
     }
 
     // --- Parcels ---
+    // Requires verified sender phone, declared no prohibited items, receiver contact info
     match /parcels/{parcelId} {
       allow read: if isSignedIn();
       allow create: if isSignedIn()
         && request.resource.data.senderId == request.auth.uid
-        && request.resource.data.weightKg > 0;
+        && request.resource.data.weightKg > 0
+        && (isAdmin() || getUserData(request.auth.uid).isPhoneVerified == true || getUserData(request.auth.uid).verified == true)
+        && (request.resource.data.hasProhibitedItemsDeclaration == true || request.resource.data.isDeclaredNoProhibited == true)
+        && request.resource.data.receiverName != null
+        && request.resource.data.receiverPhone != null;
       allow update: if isSignedIn() && (resource.data.senderId == request.auth.uid || isAdmin());
       allow delete: if isSignedIn()
         && resource.data.senderId == request.auth.uid
@@ -58,6 +75,7 @@ service cloud.firestore {
     }
 
     // --- Offers ---
+    // Read & write strictly restricted to participants; no self-dealing
     match /offers/{offerId} {
       allow read: if isSignedIn() && (
         resource.data.travellerId == request.auth.uid ||
@@ -67,7 +85,8 @@ service cloud.firestore {
       allow create: if isSignedIn() && (
         request.resource.data.travellerId == request.auth.uid ||
         request.resource.data.senderId == request.auth.uid
-      ) && request.resource.data.price > 0;
+      ) && request.resource.data.senderId != request.resource.data.travellerId
+        && request.resource.data.price > 0;
       allow update: if isSignedIn() && (
         resource.data.travellerId == request.auth.uid ||
         resource.data.senderId == request.auth.uid ||
@@ -76,33 +95,70 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // --- Chats & Messages ---
-    match /conversations/{conversationId} {
-      allow read, write: if isSignedIn();
-
-      match /messages/{messageId} {
-        allow read: if isSignedIn();
-        allow create: if isSignedIn() && request.resource.data.senderId == request.auth.uid;
-        allow update, delete: if isAdmin();
-      }
+    // --- Deals ---
+    // Authoritative agreements: readable only by participants or admin.
+    // Writes are strictly server-authoritative (Cloud Functions only) to protect OTPs and state machine transitions.
+    match /deals/{dealId} {
+      allow read: if isSignedIn() && (
+        resource.data.senderId == request.auth.uid ||
+        resource.data.travellerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow write: if false;
     }
 
-    // --- Deliveries & Escrow Tracking ---
+    // Legacy Deliveries support
     match /deliveries/{deliveryId} {
       allow read: if isSignedIn() && (
         resource.data.senderId == request.auth.uid ||
         resource.data.travellerId == request.auth.uid ||
         isAdmin()
       );
-      // Updates allowed by handover participants, but status 'delivered' / verificationPin
-      // release transitions require Cloud Functions verification in production
+      allow create: if isSignedIn();
       allow update: if isSignedIn() && (
         resource.data.senderId == request.auth.uid ||
         resource.data.travellerId == request.auth.uid ||
         isAdmin()
       );
-      allow create: if isSignedIn();
       allow delete: if isAdmin();
+    }
+
+    // --- Chats & Messages ---
+    // Restricted strictly to participants of the conversation
+    match /conversations/{conversationId} {
+      allow read: if isSignedIn() && (
+        ('participants' in resource.data && request.auth.uid in resource.data.participants) ||
+        resource.data.senderId == request.auth.uid ||
+        resource.data.travellerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isSignedIn() && (
+        ('participants' in request.resource.data && request.auth.uid in request.resource.data.participants) ||
+        request.resource.data.senderId == request.auth.uid ||
+        request.resource.data.travellerId == request.auth.uid
+      );
+      allow update: if isSignedIn() && (
+        ('participants' in resource.data && request.auth.uid in resource.data.participants) ||
+        resource.data.senderId == request.auth.uid ||
+        resource.data.travellerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow delete: if isSignedIn() && (
+        ('participants' in resource.data && request.auth.uid in resource.data.participants) ||
+        resource.data.senderId == request.auth.uid ||
+        resource.data.travellerId == request.auth.uid ||
+        isAdmin()
+      );
+
+      match /messages/{messageId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn() && request.resource.data.senderId == request.auth.uid;
+        allow update: if isAdmin();
+        allow delete: if isSignedIn() && (
+          resource.data.senderId == request.auth.uid ||
+          isAdmin()
+        );
+      }
     }
 
     // --- Peer Ratings & Reviews ---

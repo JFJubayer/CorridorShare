@@ -14,7 +14,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$Offer {
 
- String get id; String get parcelId; String get tripId; String get senderId; String get senderName; String get travellerId; String get travellerName; String get parcelTitle; String get fromDistrict; String get toDistrict; double get price; OfferStatus get status; String get lastCounterBy; double get travellerRating; int get travellerTripsCount; bool get isTravellerVerified; List<String> get noCarryTags; bool get senderAccepted; bool get travellerAccepted; DateTime get createdAt; DateTime get updatedAt;
+ String get id; String get parcelId; String get tripId; String get senderId; String get senderName; String get travellerId; String get travellerName; String get parcelTitle; String get fromDistrict; String get toDistrict; double get price; OfferStatus get status; String get lastCounterBy; int get version; OfferTerms? get terms; String? get lastProposedBy; DateTime? get expiresAt; double get travellerRating; int get travellerTripsCount; bool get isTravellerVerified; List<String> get noCarryTags; bool get senderAccepted; bool get travellerAccepted; DateTime get createdAt; DateTime get updatedAt;
 /// Create a copy of Offer
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -25,16 +25,16 @@ $OfferCopyWith<Offer> get copyWith => _$OfferCopyWithImpl<Offer>(this as Offer, 
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is Offer&&(identical(other.id, id) || other.id == id)&&(identical(other.parcelId, parcelId) || other.parcelId == parcelId)&&(identical(other.tripId, tripId) || other.tripId == tripId)&&(identical(other.senderId, senderId) || other.senderId == senderId)&&(identical(other.senderName, senderName) || other.senderName == senderName)&&(identical(other.travellerId, travellerId) || other.travellerId == travellerId)&&(identical(other.travellerName, travellerName) || other.travellerName == travellerName)&&(identical(other.parcelTitle, parcelTitle) || other.parcelTitle == parcelTitle)&&(identical(other.fromDistrict, fromDistrict) || other.fromDistrict == fromDistrict)&&(identical(other.toDistrict, toDistrict) || other.toDistrict == toDistrict)&&(identical(other.price, price) || other.price == price)&&(identical(other.status, status) || other.status == status)&&(identical(other.lastCounterBy, lastCounterBy) || other.lastCounterBy == lastCounterBy)&&(identical(other.travellerRating, travellerRating) || other.travellerRating == travellerRating)&&(identical(other.travellerTripsCount, travellerTripsCount) || other.travellerTripsCount == travellerTripsCount)&&(identical(other.isTravellerVerified, isTravellerVerified) || other.isTravellerVerified == isTravellerVerified)&&const DeepCollectionEquality().equals(other.noCarryTags, noCarryTags)&&(identical(other.senderAccepted, senderAccepted) || other.senderAccepted == senderAccepted)&&(identical(other.travellerAccepted, travellerAccepted) || other.travellerAccepted == travellerAccepted)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is Offer&&(identical(other.id, id) || other.id == id)&&(identical(other.parcelId, parcelId) || other.parcelId == parcelId)&&(identical(other.tripId, tripId) || other.tripId == tripId)&&(identical(other.senderId, senderId) || other.senderId == senderId)&&(identical(other.senderName, senderName) || other.senderName == senderName)&&(identical(other.travellerId, travellerId) || other.travellerId == travellerId)&&(identical(other.travellerName, travellerName) || other.travellerName == travellerName)&&(identical(other.parcelTitle, parcelTitle) || other.parcelTitle == parcelTitle)&&(identical(other.fromDistrict, fromDistrict) || other.fromDistrict == fromDistrict)&&(identical(other.toDistrict, toDistrict) || other.toDistrict == toDistrict)&&(identical(other.price, price) || other.price == price)&&(identical(other.status, status) || other.status == status)&&(identical(other.lastCounterBy, lastCounterBy) || other.lastCounterBy == lastCounterBy)&&(identical(other.version, version) || other.version == version)&&(identical(other.terms, terms) || other.terms == terms)&&(identical(other.lastProposedBy, lastProposedBy) || other.lastProposedBy == lastProposedBy)&&(identical(other.expiresAt, expiresAt) || other.expiresAt == expiresAt)&&(identical(other.travellerRating, travellerRating) || other.travellerRating == travellerRating)&&(identical(other.travellerTripsCount, travellerTripsCount) || other.travellerTripsCount == travellerTripsCount)&&(identical(other.isTravellerVerified, isTravellerVerified) || other.isTravellerVerified == isTravellerVerified)&&const DeepCollectionEquality().equals(other.noCarryTags, noCarryTags)&&(identical(other.senderAccepted, senderAccepted) || other.senderAccepted == senderAccepted)&&(identical(other.travellerAccepted, travellerAccepted) || other.travellerAccepted == travellerAccepted)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt));
 }
 
 
 @override
-int get hashCode => Object.hashAll([runtimeType,id,parcelId,tripId,senderId,senderName,travellerId,travellerName,parcelTitle,fromDistrict,toDistrict,price,status,lastCounterBy,travellerRating,travellerTripsCount,isTravellerVerified,const DeepCollectionEquality().hash(noCarryTags),senderAccepted,travellerAccepted,createdAt,updatedAt]);
+int get hashCode => Object.hashAll([runtimeType,id,parcelId,tripId,senderId,senderName,travellerId,travellerName,parcelTitle,fromDistrict,toDistrict,price,status,lastCounterBy,version,terms,lastProposedBy,expiresAt,travellerRating,travellerTripsCount,isTravellerVerified,const DeepCollectionEquality().hash(noCarryTags),senderAccepted,travellerAccepted,createdAt,updatedAt]);
 
 @override
 String toString() {
-  return 'Offer(id: $id, parcelId: $parcelId, tripId: $tripId, senderId: $senderId, senderName: $senderName, travellerId: $travellerId, travellerName: $travellerName, parcelTitle: $parcelTitle, fromDistrict: $fromDistrict, toDistrict: $toDistrict, price: $price, status: $status, lastCounterBy: $lastCounterBy, travellerRating: $travellerRating, travellerTripsCount: $travellerTripsCount, isTravellerVerified: $isTravellerVerified, noCarryTags: $noCarryTags, senderAccepted: $senderAccepted, travellerAccepted: $travellerAccepted, createdAt: $createdAt, updatedAt: $updatedAt)';
+  return 'Offer(id: $id, parcelId: $parcelId, tripId: $tripId, senderId: $senderId, senderName: $senderName, travellerId: $travellerId, travellerName: $travellerName, parcelTitle: $parcelTitle, fromDistrict: $fromDistrict, toDistrict: $toDistrict, price: $price, status: $status, lastCounterBy: $lastCounterBy, version: $version, terms: $terms, lastProposedBy: $lastProposedBy, expiresAt: $expiresAt, travellerRating: $travellerRating, travellerTripsCount: $travellerTripsCount, isTravellerVerified: $isTravellerVerified, noCarryTags: $noCarryTags, senderAccepted: $senderAccepted, travellerAccepted: $travellerAccepted, createdAt: $createdAt, updatedAt: $updatedAt)';
 }
 
 
@@ -45,7 +45,7 @@ abstract mixin class $OfferCopyWith<$Res>  {
   factory $OfferCopyWith(Offer value, $Res Function(Offer) _then) = _$OfferCopyWithImpl;
 @useResult
 $Res call({
- String id, String parcelId, String tripId, String senderId, String senderName, String travellerId, String travellerName, String parcelTitle, String fromDistrict, String toDistrict, double price, OfferStatus status, String lastCounterBy, double travellerRating, int travellerTripsCount, bool isTravellerVerified, List<String> noCarryTags, bool senderAccepted, bool travellerAccepted, DateTime createdAt, DateTime updatedAt
+ String id, String parcelId, String tripId, String senderId, String senderName, String travellerId, String travellerName, String parcelTitle, String fromDistrict, String toDistrict, double price, OfferStatus status, String lastCounterBy, int version, OfferTerms? terms, String? lastProposedBy, DateTime? expiresAt, double travellerRating, int travellerTripsCount, bool isTravellerVerified, List<String> noCarryTags, bool senderAccepted, bool travellerAccepted, DateTime createdAt, DateTime updatedAt
 });
 
 
@@ -62,7 +62,7 @@ class _$OfferCopyWithImpl<$Res>
 
 /// Create a copy of Offer
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? parcelId = null,Object? tripId = null,Object? senderId = null,Object? senderName = null,Object? travellerId = null,Object? travellerName = null,Object? parcelTitle = null,Object? fromDistrict = null,Object? toDistrict = null,Object? price = null,Object? status = null,Object? lastCounterBy = null,Object? travellerRating = null,Object? travellerTripsCount = null,Object? isTravellerVerified = null,Object? noCarryTags = null,Object? senderAccepted = null,Object? travellerAccepted = null,Object? createdAt = null,Object? updatedAt = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? parcelId = null,Object? tripId = null,Object? senderId = null,Object? senderName = null,Object? travellerId = null,Object? travellerName = null,Object? parcelTitle = null,Object? fromDistrict = null,Object? toDistrict = null,Object? price = null,Object? status = null,Object? lastCounterBy = null,Object? version = null,Object? terms = freezed,Object? lastProposedBy = freezed,Object? expiresAt = freezed,Object? travellerRating = null,Object? travellerTripsCount = null,Object? isTravellerVerified = null,Object? noCarryTags = null,Object? senderAccepted = null,Object? travellerAccepted = null,Object? createdAt = null,Object? updatedAt = null,}) {
   return _then(_self.copyWith(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,parcelId: null == parcelId ? _self.parcelId : parcelId // ignore: cast_nullable_to_non_nullable
@@ -77,7 +77,11 @@ as String,toDistrict: null == toDistrict ? _self.toDistrict : toDistrict // igno
 as String,price: null == price ? _self.price : price // ignore: cast_nullable_to_non_nullable
 as double,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
 as OfferStatus,lastCounterBy: null == lastCounterBy ? _self.lastCounterBy : lastCounterBy // ignore: cast_nullable_to_non_nullable
-as String,travellerRating: null == travellerRating ? _self.travellerRating : travellerRating // ignore: cast_nullable_to_non_nullable
+as String,version: null == version ? _self.version : version // ignore: cast_nullable_to_non_nullable
+as int,terms: freezed == terms ? _self.terms : terms // ignore: cast_nullable_to_non_nullable
+as OfferTerms?,lastProposedBy: freezed == lastProposedBy ? _self.lastProposedBy : lastProposedBy // ignore: cast_nullable_to_non_nullable
+as String?,expiresAt: freezed == expiresAt ? _self.expiresAt : expiresAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,travellerRating: null == travellerRating ? _self.travellerRating : travellerRating // ignore: cast_nullable_to_non_nullable
 as double,travellerTripsCount: null == travellerTripsCount ? _self.travellerTripsCount : travellerTripsCount // ignore: cast_nullable_to_non_nullable
 as int,isTravellerVerified: null == isTravellerVerified ? _self.isTravellerVerified : isTravellerVerified // ignore: cast_nullable_to_non_nullable
 as bool,noCarryTags: null == noCarryTags ? _self.noCarryTags : noCarryTags // ignore: cast_nullable_to_non_nullable
@@ -170,10 +174,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String parcelId,  String tripId,  String senderId,  String senderName,  String travellerId,  String travellerName,  String parcelTitle,  String fromDistrict,  String toDistrict,  double price,  OfferStatus status,  String lastCounterBy,  double travellerRating,  int travellerTripsCount,  bool isTravellerVerified,  List<String> noCarryTags,  bool senderAccepted,  bool travellerAccepted,  DateTime createdAt,  DateTime updatedAt)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String parcelId,  String tripId,  String senderId,  String senderName,  String travellerId,  String travellerName,  String parcelTitle,  String fromDistrict,  String toDistrict,  double price,  OfferStatus status,  String lastCounterBy,  int version,  OfferTerms? terms,  String? lastProposedBy,  DateTime? expiresAt,  double travellerRating,  int travellerTripsCount,  bool isTravellerVerified,  List<String> noCarryTags,  bool senderAccepted,  bool travellerAccepted,  DateTime createdAt,  DateTime updatedAt)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _Offer() when $default != null:
-return $default(_that.id,_that.parcelId,_that.tripId,_that.senderId,_that.senderName,_that.travellerId,_that.travellerName,_that.parcelTitle,_that.fromDistrict,_that.toDistrict,_that.price,_that.status,_that.lastCounterBy,_that.travellerRating,_that.travellerTripsCount,_that.isTravellerVerified,_that.noCarryTags,_that.senderAccepted,_that.travellerAccepted,_that.createdAt,_that.updatedAt);case _:
+return $default(_that.id,_that.parcelId,_that.tripId,_that.senderId,_that.senderName,_that.travellerId,_that.travellerName,_that.parcelTitle,_that.fromDistrict,_that.toDistrict,_that.price,_that.status,_that.lastCounterBy,_that.version,_that.terms,_that.lastProposedBy,_that.expiresAt,_that.travellerRating,_that.travellerTripsCount,_that.isTravellerVerified,_that.noCarryTags,_that.senderAccepted,_that.travellerAccepted,_that.createdAt,_that.updatedAt);case _:
   return orElse();
 
 }
@@ -191,10 +195,10 @@ return $default(_that.id,_that.parcelId,_that.tripId,_that.senderId,_that.sender
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String parcelId,  String tripId,  String senderId,  String senderName,  String travellerId,  String travellerName,  String parcelTitle,  String fromDistrict,  String toDistrict,  double price,  OfferStatus status,  String lastCounterBy,  double travellerRating,  int travellerTripsCount,  bool isTravellerVerified,  List<String> noCarryTags,  bool senderAccepted,  bool travellerAccepted,  DateTime createdAt,  DateTime updatedAt)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String parcelId,  String tripId,  String senderId,  String senderName,  String travellerId,  String travellerName,  String parcelTitle,  String fromDistrict,  String toDistrict,  double price,  OfferStatus status,  String lastCounterBy,  int version,  OfferTerms? terms,  String? lastProposedBy,  DateTime? expiresAt,  double travellerRating,  int travellerTripsCount,  bool isTravellerVerified,  List<String> noCarryTags,  bool senderAccepted,  bool travellerAccepted,  DateTime createdAt,  DateTime updatedAt)  $default,) {final _that = this;
 switch (_that) {
 case _Offer():
-return $default(_that.id,_that.parcelId,_that.tripId,_that.senderId,_that.senderName,_that.travellerId,_that.travellerName,_that.parcelTitle,_that.fromDistrict,_that.toDistrict,_that.price,_that.status,_that.lastCounterBy,_that.travellerRating,_that.travellerTripsCount,_that.isTravellerVerified,_that.noCarryTags,_that.senderAccepted,_that.travellerAccepted,_that.createdAt,_that.updatedAt);case _:
+return $default(_that.id,_that.parcelId,_that.tripId,_that.senderId,_that.senderName,_that.travellerId,_that.travellerName,_that.parcelTitle,_that.fromDistrict,_that.toDistrict,_that.price,_that.status,_that.lastCounterBy,_that.version,_that.terms,_that.lastProposedBy,_that.expiresAt,_that.travellerRating,_that.travellerTripsCount,_that.isTravellerVerified,_that.noCarryTags,_that.senderAccepted,_that.travellerAccepted,_that.createdAt,_that.updatedAt);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -211,10 +215,10 @@ return $default(_that.id,_that.parcelId,_that.tripId,_that.senderId,_that.sender
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String parcelId,  String tripId,  String senderId,  String senderName,  String travellerId,  String travellerName,  String parcelTitle,  String fromDistrict,  String toDistrict,  double price,  OfferStatus status,  String lastCounterBy,  double travellerRating,  int travellerTripsCount,  bool isTravellerVerified,  List<String> noCarryTags,  bool senderAccepted,  bool travellerAccepted,  DateTime createdAt,  DateTime updatedAt)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String parcelId,  String tripId,  String senderId,  String senderName,  String travellerId,  String travellerName,  String parcelTitle,  String fromDistrict,  String toDistrict,  double price,  OfferStatus status,  String lastCounterBy,  int version,  OfferTerms? terms,  String? lastProposedBy,  DateTime? expiresAt,  double travellerRating,  int travellerTripsCount,  bool isTravellerVerified,  List<String> noCarryTags,  bool senderAccepted,  bool travellerAccepted,  DateTime createdAt,  DateTime updatedAt)?  $default,) {final _that = this;
 switch (_that) {
 case _Offer() when $default != null:
-return $default(_that.id,_that.parcelId,_that.tripId,_that.senderId,_that.senderName,_that.travellerId,_that.travellerName,_that.parcelTitle,_that.fromDistrict,_that.toDistrict,_that.price,_that.status,_that.lastCounterBy,_that.travellerRating,_that.travellerTripsCount,_that.isTravellerVerified,_that.noCarryTags,_that.senderAccepted,_that.travellerAccepted,_that.createdAt,_that.updatedAt);case _:
+return $default(_that.id,_that.parcelId,_that.tripId,_that.senderId,_that.senderName,_that.travellerId,_that.travellerName,_that.parcelTitle,_that.fromDistrict,_that.toDistrict,_that.price,_that.status,_that.lastCounterBy,_that.version,_that.terms,_that.lastProposedBy,_that.expiresAt,_that.travellerRating,_that.travellerTripsCount,_that.isTravellerVerified,_that.noCarryTags,_that.senderAccepted,_that.travellerAccepted,_that.createdAt,_that.updatedAt);case _:
   return null;
 
 }
@@ -226,7 +230,7 @@ return $default(_that.id,_that.parcelId,_that.tripId,_that.senderId,_that.sender
 
 
 class _Offer implements Offer {
-  const _Offer({required this.id, required this.parcelId, required this.tripId, required this.senderId, required this.senderName, required this.travellerId, required this.travellerName, required this.parcelTitle, required this.fromDistrict, required this.toDistrict, required this.price, required this.status, required this.lastCounterBy, this.travellerRating = 5.0, this.travellerTripsCount = 0, this.isTravellerVerified = false, final  List<String> noCarryTags = const <String>[], this.senderAccepted = false, this.travellerAccepted = false, required this.createdAt, required this.updatedAt}): _noCarryTags = noCarryTags;
+  const _Offer({required this.id, required this.parcelId, required this.tripId, required this.senderId, required this.senderName, required this.travellerId, required this.travellerName, required this.parcelTitle, required this.fromDistrict, required this.toDistrict, required this.price, required this.status, required this.lastCounterBy, this.version = 1, this.terms, this.lastProposedBy, this.expiresAt, this.travellerRating = 5.0, this.travellerTripsCount = 0, this.isTravellerVerified = false, final  List<String> noCarryTags = const <String>[], this.senderAccepted = false, this.travellerAccepted = false, required this.createdAt, required this.updatedAt}): _noCarryTags = noCarryTags;
   
 
 @override final  String id;
@@ -242,6 +246,10 @@ class _Offer implements Offer {
 @override final  double price;
 @override final  OfferStatus status;
 @override final  String lastCounterBy;
+@override@JsonKey() final  int version;
+@override final  OfferTerms? terms;
+@override final  String? lastProposedBy;
+@override final  DateTime? expiresAt;
 @override@JsonKey() final  double travellerRating;
 @override@JsonKey() final  int travellerTripsCount;
 @override@JsonKey() final  bool isTravellerVerified;
@@ -267,16 +275,16 @@ _$OfferCopyWith<_Offer> get copyWith => __$OfferCopyWithImpl<_Offer>(this, _$ide
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _Offer&&(identical(other.id, id) || other.id == id)&&(identical(other.parcelId, parcelId) || other.parcelId == parcelId)&&(identical(other.tripId, tripId) || other.tripId == tripId)&&(identical(other.senderId, senderId) || other.senderId == senderId)&&(identical(other.senderName, senderName) || other.senderName == senderName)&&(identical(other.travellerId, travellerId) || other.travellerId == travellerId)&&(identical(other.travellerName, travellerName) || other.travellerName == travellerName)&&(identical(other.parcelTitle, parcelTitle) || other.parcelTitle == parcelTitle)&&(identical(other.fromDistrict, fromDistrict) || other.fromDistrict == fromDistrict)&&(identical(other.toDistrict, toDistrict) || other.toDistrict == toDistrict)&&(identical(other.price, price) || other.price == price)&&(identical(other.status, status) || other.status == status)&&(identical(other.lastCounterBy, lastCounterBy) || other.lastCounterBy == lastCounterBy)&&(identical(other.travellerRating, travellerRating) || other.travellerRating == travellerRating)&&(identical(other.travellerTripsCount, travellerTripsCount) || other.travellerTripsCount == travellerTripsCount)&&(identical(other.isTravellerVerified, isTravellerVerified) || other.isTravellerVerified == isTravellerVerified)&&const DeepCollectionEquality().equals(other._noCarryTags, _noCarryTags)&&(identical(other.senderAccepted, senderAccepted) || other.senderAccepted == senderAccepted)&&(identical(other.travellerAccepted, travellerAccepted) || other.travellerAccepted == travellerAccepted)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _Offer&&(identical(other.id, id) || other.id == id)&&(identical(other.parcelId, parcelId) || other.parcelId == parcelId)&&(identical(other.tripId, tripId) || other.tripId == tripId)&&(identical(other.senderId, senderId) || other.senderId == senderId)&&(identical(other.senderName, senderName) || other.senderName == senderName)&&(identical(other.travellerId, travellerId) || other.travellerId == travellerId)&&(identical(other.travellerName, travellerName) || other.travellerName == travellerName)&&(identical(other.parcelTitle, parcelTitle) || other.parcelTitle == parcelTitle)&&(identical(other.fromDistrict, fromDistrict) || other.fromDistrict == fromDistrict)&&(identical(other.toDistrict, toDistrict) || other.toDistrict == toDistrict)&&(identical(other.price, price) || other.price == price)&&(identical(other.status, status) || other.status == status)&&(identical(other.lastCounterBy, lastCounterBy) || other.lastCounterBy == lastCounterBy)&&(identical(other.version, version) || other.version == version)&&(identical(other.terms, terms) || other.terms == terms)&&(identical(other.lastProposedBy, lastProposedBy) || other.lastProposedBy == lastProposedBy)&&(identical(other.expiresAt, expiresAt) || other.expiresAt == expiresAt)&&(identical(other.travellerRating, travellerRating) || other.travellerRating == travellerRating)&&(identical(other.travellerTripsCount, travellerTripsCount) || other.travellerTripsCount == travellerTripsCount)&&(identical(other.isTravellerVerified, isTravellerVerified) || other.isTravellerVerified == isTravellerVerified)&&const DeepCollectionEquality().equals(other._noCarryTags, _noCarryTags)&&(identical(other.senderAccepted, senderAccepted) || other.senderAccepted == senderAccepted)&&(identical(other.travellerAccepted, travellerAccepted) || other.travellerAccepted == travellerAccepted)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt));
 }
 
 
 @override
-int get hashCode => Object.hashAll([runtimeType,id,parcelId,tripId,senderId,senderName,travellerId,travellerName,parcelTitle,fromDistrict,toDistrict,price,status,lastCounterBy,travellerRating,travellerTripsCount,isTravellerVerified,const DeepCollectionEquality().hash(_noCarryTags),senderAccepted,travellerAccepted,createdAt,updatedAt]);
+int get hashCode => Object.hashAll([runtimeType,id,parcelId,tripId,senderId,senderName,travellerId,travellerName,parcelTitle,fromDistrict,toDistrict,price,status,lastCounterBy,version,terms,lastProposedBy,expiresAt,travellerRating,travellerTripsCount,isTravellerVerified,const DeepCollectionEquality().hash(_noCarryTags),senderAccepted,travellerAccepted,createdAt,updatedAt]);
 
 @override
 String toString() {
-  return 'Offer(id: $id, parcelId: $parcelId, tripId: $tripId, senderId: $senderId, senderName: $senderName, travellerId: $travellerId, travellerName: $travellerName, parcelTitle: $parcelTitle, fromDistrict: $fromDistrict, toDistrict: $toDistrict, price: $price, status: $status, lastCounterBy: $lastCounterBy, travellerRating: $travellerRating, travellerTripsCount: $travellerTripsCount, isTravellerVerified: $isTravellerVerified, noCarryTags: $noCarryTags, senderAccepted: $senderAccepted, travellerAccepted: $travellerAccepted, createdAt: $createdAt, updatedAt: $updatedAt)';
+  return 'Offer(id: $id, parcelId: $parcelId, tripId: $tripId, senderId: $senderId, senderName: $senderName, travellerId: $travellerId, travellerName: $travellerName, parcelTitle: $parcelTitle, fromDistrict: $fromDistrict, toDistrict: $toDistrict, price: $price, status: $status, lastCounterBy: $lastCounterBy, version: $version, terms: $terms, lastProposedBy: $lastProposedBy, expiresAt: $expiresAt, travellerRating: $travellerRating, travellerTripsCount: $travellerTripsCount, isTravellerVerified: $isTravellerVerified, noCarryTags: $noCarryTags, senderAccepted: $senderAccepted, travellerAccepted: $travellerAccepted, createdAt: $createdAt, updatedAt: $updatedAt)';
 }
 
 
@@ -287,7 +295,7 @@ abstract mixin class _$OfferCopyWith<$Res> implements $OfferCopyWith<$Res> {
   factory _$OfferCopyWith(_Offer value, $Res Function(_Offer) _then) = __$OfferCopyWithImpl;
 @override @useResult
 $Res call({
- String id, String parcelId, String tripId, String senderId, String senderName, String travellerId, String travellerName, String parcelTitle, String fromDistrict, String toDistrict, double price, OfferStatus status, String lastCounterBy, double travellerRating, int travellerTripsCount, bool isTravellerVerified, List<String> noCarryTags, bool senderAccepted, bool travellerAccepted, DateTime createdAt, DateTime updatedAt
+ String id, String parcelId, String tripId, String senderId, String senderName, String travellerId, String travellerName, String parcelTitle, String fromDistrict, String toDistrict, double price, OfferStatus status, String lastCounterBy, int version, OfferTerms? terms, String? lastProposedBy, DateTime? expiresAt, double travellerRating, int travellerTripsCount, bool isTravellerVerified, List<String> noCarryTags, bool senderAccepted, bool travellerAccepted, DateTime createdAt, DateTime updatedAt
 });
 
 
@@ -304,7 +312,7 @@ class __$OfferCopyWithImpl<$Res>
 
 /// Create a copy of Offer
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? parcelId = null,Object? tripId = null,Object? senderId = null,Object? senderName = null,Object? travellerId = null,Object? travellerName = null,Object? parcelTitle = null,Object? fromDistrict = null,Object? toDistrict = null,Object? price = null,Object? status = null,Object? lastCounterBy = null,Object? travellerRating = null,Object? travellerTripsCount = null,Object? isTravellerVerified = null,Object? noCarryTags = null,Object? senderAccepted = null,Object? travellerAccepted = null,Object? createdAt = null,Object? updatedAt = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? parcelId = null,Object? tripId = null,Object? senderId = null,Object? senderName = null,Object? travellerId = null,Object? travellerName = null,Object? parcelTitle = null,Object? fromDistrict = null,Object? toDistrict = null,Object? price = null,Object? status = null,Object? lastCounterBy = null,Object? version = null,Object? terms = freezed,Object? lastProposedBy = freezed,Object? expiresAt = freezed,Object? travellerRating = null,Object? travellerTripsCount = null,Object? isTravellerVerified = null,Object? noCarryTags = null,Object? senderAccepted = null,Object? travellerAccepted = null,Object? createdAt = null,Object? updatedAt = null,}) {
   return _then(_Offer(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,parcelId: null == parcelId ? _self.parcelId : parcelId // ignore: cast_nullable_to_non_nullable
@@ -319,7 +327,11 @@ as String,toDistrict: null == toDistrict ? _self.toDistrict : toDistrict // igno
 as String,price: null == price ? _self.price : price // ignore: cast_nullable_to_non_nullable
 as double,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
 as OfferStatus,lastCounterBy: null == lastCounterBy ? _self.lastCounterBy : lastCounterBy // ignore: cast_nullable_to_non_nullable
-as String,travellerRating: null == travellerRating ? _self.travellerRating : travellerRating // ignore: cast_nullable_to_non_nullable
+as String,version: null == version ? _self.version : version // ignore: cast_nullable_to_non_nullable
+as int,terms: freezed == terms ? _self.terms : terms // ignore: cast_nullable_to_non_nullable
+as OfferTerms?,lastProposedBy: freezed == lastProposedBy ? _self.lastProposedBy : lastProposedBy // ignore: cast_nullable_to_non_nullable
+as String?,expiresAt: freezed == expiresAt ? _self.expiresAt : expiresAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,travellerRating: null == travellerRating ? _self.travellerRating : travellerRating // ignore: cast_nullable_to_non_nullable
 as double,travellerTripsCount: null == travellerTripsCount ? _self.travellerTripsCount : travellerTripsCount // ignore: cast_nullable_to_non_nullable
 as int,isTravellerVerified: null == isTravellerVerified ? _self.isTravellerVerified : isTravellerVerified // ignore: cast_nullable_to_non_nullable
 as bool,noCarryTags: null == noCarryTags ? _self._noCarryTags : noCarryTags // ignore: cast_nullable_to_non_nullable

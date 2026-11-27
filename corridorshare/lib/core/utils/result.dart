@@ -10,6 +10,14 @@ sealed class Result<T> {
   /// Run [onSuccess] for an [Ok] or [onFailure] for an [Err].
   R fold<R>(R Function(T value) onSuccess, R Function(Failure failure) onFailure);
 
+  bool get isOk => this is Ok<T>;
+  bool get isErr => this is Err<T>;
+
+  Failure? get errorOrNull => switch (this) {
+        Ok<T>() => null,
+        Err<T>(:final failure) => failure,
+      };
+
   /// Returns the value or throws if this is [Err]. Use sparingly.
   T getOrThrow() => switch (this) {
         Ok<T>(:final value) => value,

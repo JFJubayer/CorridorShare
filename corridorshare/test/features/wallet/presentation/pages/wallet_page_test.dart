@@ -1,6 +1,7 @@
 import 'package:corridorshare/features/auth/domain/entities/auth_user.dart';
 import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
 import 'package:corridorshare/features/wallet/data/datasources/in_memory_wallet_datasource.dart';
+import 'package:corridorshare/features/wallet/data/models/wallet_transaction_dto.dart';
 import 'package:corridorshare/features/wallet/presentation/pages/wallet_page.dart';
 import 'package:corridorshare/features/wallet/presentation/providers/wallet_providers.dart';
 import 'package:corridorshare/features/wallet/presentation/widgets/top_up_dialog.dart';
@@ -11,14 +12,62 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+final _kDefaultTestTransactions = [
+  WalletTransactionDto(
+    id: 'tx-1',
+    userId: 'user-1',
+    type: 'escrowRelease',
+    amount: 450,
+    description: 'Gift box',
+    createdAt: DateTime(2026, 10, 17).toIso8601String(),
+  ),
+  WalletTransactionDto(
+    id: 'tx-2',
+    userId: 'user-1',
+    type: 'escrowHold',
+    amount: 300,
+    description: 'Documents',
+    createdAt: DateTime(2026, 10, 16).toIso8601String(),
+  ),
+  WalletTransactionDto(
+    id: 'tx-3',
+    userId: 'user-1',
+    type: 'topUp',
+    amount: 1000,
+    description: 'Demo funds',
+    createdAt: DateTime(2026, 10, 14).toIso8601String(),
+  ),
+  WalletTransactionDto(
+    id: 'tx-4',
+    userId: 'user-1',
+    type: 'refund',
+    amount: 250,
+    description: 'Books cancelled',
+    createdAt: DateTime(2026, 10, 12).toIso8601String(),
+  ),
+  WalletTransactionDto(
+    id: 'tx-5',
+    userId: 'user-1',
+    type: 'refund',
+    amount: 300,
+    description: 'Release: From escrow to Rafi',
+    createdAt: DateTime(2026, 10, 10).toIso8601String(),
+  ),
+];
+
 Widget _buildWalletHarness({
   InMemoryWalletDataSource? walletDataSource,
   AuthUser? user,
 }) {
+  final ds = walletDataSource ??
+      InMemoryWalletDataSource(
+        initialBalances: {'user-1': 1250.0},
+        initialEscrows: {'user-1': 300.0},
+        initialTransactions: _kDefaultTestTransactions,
+      );
   return ProviderScope(
     overrides: <Override>[
-      if (walletDataSource != null)
-        walletDataSourceProvider.overrideWithValue(walletDataSource),
+      walletDataSourceProvider.overrideWithValue(ds),
       currentUserProvider.overrideWithValue(
         user ??
             const AuthUser(
@@ -58,6 +107,7 @@ void main() {
     final walletDs = InMemoryWalletDataSource(
       initialBalances: {'user-1': 1250.0},
       initialEscrows: {'user-1': 300.0},
+      initialTransactions: _kDefaultTestTransactions,
     );
 
     await tester.pumpWidget(_buildWalletHarness(walletDataSource: walletDs));
@@ -178,6 +228,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Withdrawal (Simulation)'), findsNothing);
+    // Balance is deducted from available demo balance
+    expect(find.text('৳0'), findsOneWidget);
   });
 
   testWidgets('tapping Ledger history icon in AppBar opens TransactionHistorySheet',

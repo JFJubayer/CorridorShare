@@ -2,7 +2,9 @@ import 'package:corridorshare/core/router/app_router.dart';
 import 'package:corridorshare/core/theme/app_colors.dart';
 import 'package:corridorshare/features/offers/domain/entities/offer.dart';
 import 'package:corridorshare/features/offers/domain/entities/offer_status.dart';
+import 'package:corridorshare/features/offers/domain/entities/offer_terms.dart';
 import 'package:corridorshare/features/offers/presentation/providers/offer_providers.dart';
+import 'package:corridorshare/features/offers/presentation/widgets/terms_summary_dialog.dart';
 import 'package:corridorshare/features/parcels/domain/entities/parcel.dart';
 import 'package:corridorshare/features/trips/domain/entities/trip.dart';
 import 'package:corridorshare/l10n/generated/app_localizations.dart';
@@ -73,6 +75,18 @@ class _MakeOfferSheetState extends ConsumerState<MakeOfferSheet> {
     final initialStatus =
         isSender ? OfferStatus.pendingTraveller : OfferStatus.pendingSender;
 
+    final terms = OfferTerms(
+      price: price,
+      pickupLocation: '${widget.parcel.fromDistrict}, ${widget.parcel.fromArea}',
+      pickupTimeWindow: 'Within 24h',
+      dropLocation: '${widget.parcel.toDistrict}, ${widget.parcel.toArea}',
+      dropTimeWindow: 'By departure',
+      receiverName: widget.parcel.receiverName,
+      receiverPhone: widget.parcel.receiverPhone,
+      parcelSummary: widget.parcel.title,
+      weightKg: widget.parcel.weightKg,
+    );
+
     final offer = Offer(
       id: 'offer_${now.millisecondsSinceEpoch}',
       parcelId: widget.parcel.id,
@@ -87,9 +101,20 @@ class _MakeOfferSheetState extends ConsumerState<MakeOfferSheet> {
       price: price,
       status: initialStatus,
       lastCounterBy: widget.currentUserId,
+      terms: terms,
       createdAt: now,
       updatedAt: now,
     );
+
+    final confirmed = await TermsSummaryDialog.show(
+      context,
+      offer: offer,
+      isProposer: true,
+      receiverName: widget.parcel.receiverName,
+      receiverPhone: widget.parcel.receiverPhone,
+    );
+
+    if (confirmed != true) return;
 
     final success = await ref
         .read(offerActionControllerProvider.notifier)

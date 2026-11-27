@@ -1,7 +1,9 @@
 import 'package:corridorshare/core/presentation/widgets/route_selector_card.dart';
 import 'package:corridorshare/core/theme/app_colors.dart';
 import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
+import 'package:corridorshare/features/core/domain/services/post_eligibility_service.dart';
 import 'package:corridorshare/features/trips/domain/entities/trip.dart';
+import 'package:corridorshare/features/trips/domain/entities/trip_medium.dart';
 import 'package:corridorshare/features/trips/domain/entities/trip_status.dart';
 import 'package:corridorshare/features/trips/presentation/providers/trip_providers.dart';
 import 'package:corridorshare/l10n/generated/app_localizations.dart';
@@ -38,6 +40,10 @@ class _PostTripPageState extends ConsumerState<PostTripPage> {
   final TextEditingController _noteController = TextEditingController();
 
   DateTime _departureDate = DateTime.now().add(const Duration(days: 1));
+  TimeOfDay _departureTime = TimeOfDay.fromDateTime(
+    DateTime.now().add(const Duration(days: 1)),
+  );
+  TripMedium _medium = TripMedium.bus;
   final Set<String> _noCarryTags = <String>{'liquids', 'perishable_food'};
 
   @override
@@ -74,6 +80,8 @@ class _PostTripPageState extends ConsumerState<PostTripPage> {
             ? trip.capacityKg.toInt().toString()
             : trip.capacityKg.toStringAsFixed(1);
     _departureDate = trip.departureDate;
+    _departureTime = TimeOfDay.fromDateTime(trip.departureDate);
+    _medium = trip.medium;
     _noCarryTags.clear();
     _noCarryTags.addAll(trip.noCarryTags);
     if (trip.note != null) {
@@ -157,7 +165,47 @@ class _PostTripPageState extends ConsumerState<PostTripPage> {
       },
     );
     if (picked != null) {
-      setState(() => _departureDate = picked);
+      setState(() {
+        _departureDate = DateTime(
+          picked.year,
+          picked.month,
+          picked.day,
+          _departureTime.hour,
+          _departureTime.minute,
+        );
+      });
+    }
+  }
+
+  Future<void> _pickTime() async {
+    final TimeOfDay? picked = await showTimePicker(
+      context: context,
+      initialTime: _departureTime,
+      builder: (BuildContext context, Widget? child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: const ColorScheme.light(
+              primary: AppColors.darkCharcoal,
+              onPrimary: Colors.white,
+              surface: AppColors.warmIvory,
+              onSurface: AppColors.darkCharcoal,
+            ),
+          ),
+          child: child!,
+        );
+      },
+    );
+    if (picked != null) {
+      setState(() {
+        _departureTime = picked;
+        _departureDate = DateTime(
+          _departureDate.year,
+          _departureDate.month,
+          _departureDate.day,
+          picked.hour,
+          picked.minute,
+        );
+      });
     }
   }
 
@@ -169,6 +217,22 @@ class _PostTripPageState extends ConsumerState<PostTripPage> {
     final DateTime now = DateTime.now();
 
     final currentUser = ref.read(currentUserProvider);
+    if (currentUser != null) {
+      final eligibility = PostEligibilityService.canPostTrip(currentUser);
+      if (eligibility.isErr) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              eligibility.errorOrNull?.message ??
+                  'Admin identity approval is required before publishing trips.',
+            ),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+        return;
+      }
+    }
+
     final String travellerId = currentUser?.id ?? '';
     final String travellerName = currentUser != null && currentUser.name.isNotEmpty
         ? currentUser.name
@@ -177,6 +241,13 @@ class _PostTripPageState extends ConsumerState<PostTripPage> {
             : 'User');
 
     final bool isEditing = _activeTrip != null;
+    final DateTime departureDateTime = DateTime(
+      _departureDate.year,
+      _departureDate.month,
+      _departureDate.day,
+      _departureTime.hour,
+      _departureTime.minute,
+    );
 
     final Trip trip = isEditing
         ? _activeTrip!.copyWith(
@@ -184,7 +255,8 @@ class _PostTripPageState extends ConsumerState<PostTripPage> {
             fromArea: _fromAreaController.text.trim(),
             toDistrict: _toDistrict!,
             toArea: _toAreaController.text.trim(),
-            departureDate: _departureDate,
+            departureDate: departureDateTime,
+            medium: _medium,
             capacityKg: capacity,
             noCarryTags: _noCarryTags.toList(),
             note: _noteController.text.trim().isEmpty
@@ -199,7 +271,8 @@ class _PostTripPageState extends ConsumerState<PostTripPage> {
             fromArea: _fromAreaController.text.trim(),
             toDistrict: _toDistrict!,
             toArea: _toAreaController.text.trim(),
-            departureDate: _departureDate,
+            departureDate: departureDateTime,
+            medium: _medium,
             capacityKg: capacity,
             noCarryTags: _noCarryTags.toList(),
             note: _noteController.text.trim().isEmpty
@@ -233,6 +306,7 @@ class _PostTripPageState extends ConsumerState<PostTripPage> {
     final state = ref.watch(postTripControllerProvider);
     final bool isEditing = _activeTrip != null;
     final DateFormat departureDateFormat = DateFormat('EEE, d MMM');
+    final DateFormat departureTimeFormat = DateFormat('h:mm a');
 
     if (_isLoadingTrip) {
       return const Scaffold(
@@ -323,16 +397,16 @@ class _PostTripPageState extends ConsumerState<PostTripPage> {
               ),
               const SizedBox(height: 20),
 
-              // Two columns: DEPARTURE and CAPACITY
+              // Two columns: DEPARTURE DATE and DEPARTURE TIME
               Row(
                 children: <Widget>[
-                  // Departure Column
+                  // Departure Date Column
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         const Text(
-                          'DEPARTURE',
+                          'DEPARTURE DATE',
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w700,
@@ -342,6 +416,7 @@ class _PostTripPageState extends ConsumerState<PostTripPage> {
                         ),
                         const SizedBox(height: 6),
                         InkWell(
+                          key: const Key('departureDateButton'),
                           onTap: _pickDate,
                           borderRadius: BorderRadius.circular(26),
                           child: Container(
@@ -383,13 +458,13 @@ class _PostTripPageState extends ConsumerState<PostTripPage> {
                   ),
                   const SizedBox(width: 14),
 
-                  // Capacity Stepper Column
+                  // Departure Time Column
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         const Text(
-                          'CAPACITY',
+                          'DEPARTURE TIME',
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w700,
@@ -398,92 +473,228 @@ class _PostTripPageState extends ConsumerState<PostTripPage> {
                           ),
                         ),
                         const SizedBox(height: 6),
-                        Container(
-                          height: 52,
+                        InkWell(
+                          key: const Key('departureTimeButton'),
+                          onTap: _pickTime,
+                          borderRadius: BorderRadius.circular(26),
+                          child: Container(
+                            height: 52,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(26),
+                              border: Border.all(
+                                color: AppColors.cardBorder,
+                                width: 1.2,
+                              ),
+                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            child: Row(
+                              children: <Widget>[
+                                const Icon(
+                                  Icons.access_time_rounded,
+                                  size: 18,
+                                  color: AppColors.darkCharcoal,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    departureTimeFormat.format(
+                                      DateTime(
+                                        _departureDate.year,
+                                        _departureDate.month,
+                                        _departureDate.day,
+                                        _departureTime.hour,
+                                        _departureTime.minute,
+                                      ),
+                                    ),
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.darkCharcoal,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+
+              // Travel Medium Selector (Bus / Train / Plane)
+              const Text(
+                'TRAVEL MEDIUM',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.ticketMutedText,
+                  letterSpacing: 0.8,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: TripMedium.values.map((TripMedium medium) {
+                  final bool isSelected = _medium == medium;
+                  final IconData icon = switch (medium) {
+                    TripMedium.bus => Icons.directions_bus,
+                    TripMedium.train => Icons.train,
+                    TripMedium.plane => Icons.flight,
+                  };
+                  return Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        right: medium == TripMedium.values.last ? 0 : 10,
+                      ),
+                      child: InkWell(
+                        key: Key('mediumOption_${medium.name}'),
+                        onTap: () => setState(() => _medium = medium),
+                        borderRadius: BorderRadius.circular(26),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          height: 48,
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: isSelected
+                                ? AppColors.limeAccent
+                                : Colors.white,
                             borderRadius: BorderRadius.circular(26),
                             border: Border.all(
-                              color: AppColors.cardBorder,
-                              width: 1.2,
+                              color: isSelected
+                                  ? AppColors.darkCharcoal
+                                  : AppColors.cardBorder,
+                              width: isSelected ? 1.5 : 1.2,
                             ),
                           ),
                           child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
                             children: <Widget>[
-                              InkWell(
-                                onTap: _decrementCapacity,
-                                borderRadius: BorderRadius.circular(20),
-                                child: const Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 12,
-                                  ),
-                                  child: Icon(
-                                    Icons.remove,
-                                    size: 18,
-                                    color: AppColors.darkCharcoal,
-                                  ),
-                                ),
+                              Icon(
+                                icon,
+                                size: 18,
+                                color: AppColors.darkCharcoal,
                               ),
-                              Expanded(
-                                child: TextFormField(
-                                  key: const Key('capacityField'),
-                                  controller: _capacityController,
-                                  textAlign: TextAlign.center,
-                                  keyboardType:
-                                      const TextInputType.numberWithOptions(
-                                    decimal: true,
-                                  ),
-                                  style: const TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppColors.darkCharcoal,
-                                  ),
-                                  decoration: const InputDecoration(
-                                    border: InputBorder.none,
-                                    isDense: true,
-                                    contentPadding: EdgeInsets.zero,
-                                    filled: false,
-                                    fillColor: Colors.transparent,
-                                    suffixText: ' kg',
-                                    suffixStyle: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w500,
-                                      color: AppColors.darkCharcoal,
-                                    ),
-                                  ),
-                                  validator: (String? val) {
-                                    if (val == null || val.trim().isEmpty) {
-                                      return 'Enter capacity in kg';
-                                    }
-                                    final double? parsed =
-                                        double.tryParse(val.trim());
-                                    if (parsed == null || parsed <= 0) {
-                                      return 'Must be greater than 0 kg';
-                                    }
-                                    if (parsed > 50) {
-                                      return 'Cannot exceed 50 kg';
-                                    }
-                                    return null;
-                                  },
-                                ),
-                              ),
-                              InkWell(
-                                onTap: _incrementCapacity,
-                                borderRadius: BorderRadius.circular(20),
-                                child: const Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 12,
-                                  ),
-                                  child: Icon(
-                                    Icons.add,
-                                    size: 18,
-                                    color: AppColors.darkCharcoal,
-                                  ),
+                              const SizedBox(width: 6),
+                              Text(
+                                medium.displayName,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: isSelected
+                                      ? FontWeight.w800
+                                      : FontWeight.w600,
+                                  color: AppColors.darkCharcoal,
                                 ),
                               ),
                             ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 16),
+
+              // Capacity Stepper
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  const Text(
+                    'CAPACITY',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.ticketMutedText,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Container(
+                    height: 52,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(26),
+                      border: Border.all(
+                        color: AppColors.cardBorder,
+                        width: 1.2,
+                      ),
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        InkWell(
+                          onTap: _decrementCapacity,
+                          borderRadius: BorderRadius.circular(20),
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 12,
+                            ),
+                            child: Icon(
+                              Icons.remove,
+                              size: 18,
+                              color: AppColors.darkCharcoal,
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: TextFormField(
+                            key: const Key('capacityField'),
+                            controller: _capacityController,
+                            textAlign: TextAlign.center,
+                            keyboardType:
+                                const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.darkCharcoal,
+                            ),
+                            decoration: const InputDecoration(
+                              border: InputBorder.none,
+                              isDense: true,
+                              contentPadding: EdgeInsets.zero,
+                              filled: false,
+                              fillColor: Colors.transparent,
+                              suffixText: ' kg',
+                              suffixStyle: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: AppColors.darkCharcoal,
+                              ),
+                            ),
+                            validator: (String? val) {
+                              if (val == null || val.trim().isEmpty) {
+                                return 'Enter capacity in kg';
+                              }
+                              final double? parsed =
+                                  double.tryParse(val.trim());
+                              if (parsed == null || parsed <= 0) {
+                                return 'Must be greater than 0 kg';
+                              }
+                              if (parsed > 50) {
+                                return 'Cannot exceed 50 kg';
+                              }
+                              return null;
+                            },
+                          ),
+                        ),
+                        InkWell(
+                          onTap: _incrementCapacity,
+                          borderRadius: BorderRadius.circular(20),
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 12,
+                            ),
+                            child: Icon(
+                              Icons.add,
+                              size: 18,
+                              color: AppColors.darkCharcoal,
+                            ),
                           ),
                         ),
                       ],

@@ -41,5 +41,34 @@ void main() {
 
     // Verify dispute queue section
     expect(find.text('Dispute Escalations'), findsOneWidget);
+
+    // Verify identity verification section (Rule 1.1)
+    expect(find.text('Traveller Identity Verifications'), findsOneWidget);
+    expect(find.text('Rahim Uddin'), findsOneWidget);
+    expect(find.text('Phone Verified'), findsWidgets);
+  });
+
+  testWidgets('approving a traveller identity removes them from the pending list',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(_buildHarness());
+    await tester.pumpAndSettle();
+
+    final approveButton =
+        find.byKey(const Key('approveIdentityButton_traveller_pending_1'));
+    expect(approveButton, findsOneWidget);
+
+    await tester.tap(approveButton);
+    await tester.pumpAndSettle();
+
+    // After approval, traveller_pending_1 is removed
+    expect(find.text('Identity approved for Rahim Uddin'), findsOneWidget);
+    expect(
+      find.byKey(const Key('approveIdentityButton_traveller_pending_1')),
+      findsNothing,
+    );
   });
 }
+

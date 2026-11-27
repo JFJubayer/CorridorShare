@@ -5,6 +5,7 @@ import 'package:corridorshare/features/offers/presentation/widgets/make_offer_sh
 import 'package:corridorshare/features/parcels/domain/entities/parcel_status.dart';
 import 'package:corridorshare/features/parcels/presentation/providers/parcel_providers.dart';
 import 'package:corridorshare/features/trips/domain/entities/trip.dart';
+import 'package:corridorshare/features/trips/domain/entities/trip_medium.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -101,6 +102,30 @@ class TripDetailsSheet extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
+                  // Route & Addresses
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      const Icon(
+                        Icons.place_outlined,
+                        size: 18,
+                        color: AppColors.darkCharcoal,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '${trip.fromDistrict} (${trip.fromArea.isNotEmpty ? trip.fromArea : "City"}) → ${trip.toDistrict} (${trip.toArea.isNotEmpty ? trip.toArea : "City"})',
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.darkCharcoal,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+
                   // Departure
                   Row(
                     children: <Widget>[
@@ -135,6 +160,31 @@ class TripDetailsSheet extends ConsumerWidget {
                       const SizedBox(width: 8),
                       Text(
                         'Available capacity: ${freeKg.toStringAsFixed(1)} of ${trip.capacityKg.toStringAsFixed(1)} kg',
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.darkCharcoal,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+
+                  // Travel Medium
+                  Row(
+                    children: <Widget>[
+                      Icon(
+                        switch (trip.medium) {
+                          TripMedium.bus => Icons.directions_bus,
+                          TripMedium.train => Icons.train,
+                          TripMedium.plane => Icons.flight,
+                        },
+                        size: 18,
+                        color: AppColors.darkCharcoal,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Travelling by ${trip.medium.displayName}',
                         style: const TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w600,

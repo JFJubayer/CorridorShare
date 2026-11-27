@@ -1,27 +1,85 @@
 import 'package:corridorshare/features/auth/domain/entities/auth_user.dart';
 import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
 import 'package:corridorshare/features/deals/presentation/pages/deals_page.dart';
+import 'package:corridorshare/features/delivery/data/datasources/in_memory_delivery_datasource.dart';
+import 'package:corridorshare/features/delivery/data/models/delivery_dto.dart';
+import 'package:corridorshare/features/delivery/presentation/providers/delivery_providers.dart';
+import 'package:corridorshare/features/parcels/data/datasources/in_memory_parcel_datasource.dart';
+import 'package:corridorshare/features/parcels/data/models/parcel_dto.dart';
+import 'package:corridorshare/features/parcels/presentation/providers/parcel_providers.dart';
+import 'package:corridorshare/features/wallet/data/datasources/in_memory_wallet_datasource.dart';
+import 'package:corridorshare/features/wallet/presentation/providers/wallet_providers.dart';
 import 'package:corridorshare/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+DeliveryDto _makeDeliveryDto({
+  String id = 'del-1',
+  String parcelId = 'parcel-1',
+  String status = 'matched',
+  String verificationPin = '9315',
+  double agreedPrice = 550.0,
+}) {
+  final now = DateTime(2026, 11, 25, 10, 0);
+  return DeliveryDto(
+    id: id,
+    parcelId: parcelId,
+    tripId: 'trip-1',
+    senderId: 'sender-1',
+    senderName: 'Sara Hossain',
+    travellerId: 'traveller-1',
+    travellerName: 'Kamal Hasan',
+    parcelTitle: 'Medical Kit',
+    fromDistrict: 'Dhaka',
+    toDistrict: 'Sylhet',
+    agreedPrice: agreedPrice,
+    status: status,
+    verificationPin: verificationPin,
+    createdAt: now.toIso8601String(),
+    updatedAt: now.toIso8601String(),
+  );
+}
+
+ParcelDto _makeParcelDto({String id = 'parcel-1'}) {
+  final now = DateTime(2026, 11, 25, 10, 0);
+  return ParcelDto(
+    id: id,
+    senderId: 'sender-1',
+    senderName: 'Sara Hossain',
+    title: 'Medical Kit',
+    fromDistrict: 'Dhaka',
+    fromArea: 'Banani',
+    toDistrict: 'Sylhet',
+    toArea: 'Zindabazar',
+    weightKg: 1.5,
+    size: 'small',
+    deadline: now.add(const Duration(days: 2)).toIso8601String(),
+    offeredPrice: 550.0,
+    status: 'matched',
+    createdAt: now.toIso8601String(),
+  );
+}
+
 Widget _buildHarness({
   String? dealId,
   String? initialRole,
+  required AuthUser user,
+  required InMemoryDeliveryDataSource deliveryDs,
+  InMemoryParcelDataSource? parcelDs,
+  InMemoryWalletDataSource? walletDs,
 }) {
   return ProviderScope(
     overrides: <Override>[
-      currentUserProvider.overrideWithValue(
-        const AuthUser(
-          id: 'traveller-1',
-          phone: '+8801700000000',
-          name: 'Rafi Mahmud',
-          verified: true,
-          ratingAvg: 4.8,
-        ),
+      deliveryDataSourceProvider.overrideWithValue(deliveryDs),
+      parcelDataSourceProvider.overrideWithValue(
+        parcelDs ?? InMemoryParcelDataSource(initialParcels: [_makeParcelDto()]),
       ),
+      walletDataSourceProvider.overrideWithValue(
+        walletDs ?? InMemoryWalletDataSource(),
+      ),
+      currentUserProvider.overrideWithValue(user),
     ],
     child: MaterialApp(
       locale: const Locale('en'),
@@ -40,124 +98,167 @@ Widget _buildHarness({
   );
 }
 
+const _carrierUser = AuthUser(
+  id: 'traveller-1',
+  phone: '+8801700000000',
+  name: 'Kamal Hasan',
+  verified: true,
+  ratingAvg: 4.9,
+);
+
+const _senderUser = AuthUser(
+  id: 'sender-1',
+  phone: '+8801800000000',
+  name: 'Sara Hossain',
+  verified: true,
+  ratingAvg: 4.8,
+);
+
 void main() {
-  testWidgets('renders Deals page with Deal status title, no language toggle, and carrier view cards',
+  testWidgets('carrier completes full pickup -> handover PIN -> delivered flow',
       (WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 1600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    await tester.pumpWidget(_buildHarness());
+    final deliveryDs = InMemoryDeliveryDataSource(
+      initialDeliveries: <DeliveryDto>[_makeDeliveryDto()],
+    );
+
+    await tester.pumpWidget(
+      _buildHarness(
+        dealId: 'del-1',
+        user: _carrierUser,
+        deliveryDs: deliveryDs,
+      ),
+    );
     await tester.pumpAndSettle();
 
-    // App Bar checks
+    // Real partner & deal info
     expect(find.text('Deal status'), findsOneWidget);
-    expect(find.byIcon(Icons.arrow_back), findsOneWidget);
+    expect(find.text('Sara Hossain'), findsOneWidget);
+    expect(find.text('Sender · Medical Kit'), findsOneWidget);
+    expect(find.text('You earn ৳550 on delivery'), findsOneWidget);
 
-    // Verify NO language toggle is present in top right
-    expect(find.text('বাংলা'), findsNothing);
-    expect(find.text('EN'), findsNothing);
-
-    // Card 1: Carrier view info
-    expect(find.text('NA'), findsOneWidget);
-    expect(find.text('Nila Akter'), findsOneWidget);
-    expect(find.text('Sender · Documents'), findsOneWidget);
-    expect(find.text('Dhaka → Mymensingh · Sat 24 Oct'), findsOneWidget);
-    expect(find.text('ESCROW'), findsOneWidget);
-    expect(find.text('You earn ৳300 on delivery'), findsOneWidget);
-
-    // Card 2: 5 Timeline steps
-    expect(find.text('Agreed'), findsOneWidget);
-    expect(find.text('Paid (escrow)'), findsOneWidget);
-    expect(find.text('Picked up'), findsOneWidget);
-    expect(find.text('Delivered'), findsOneWidget);
-    expect(find.text('Money released'), findsOneWidget);
-    expect(find.text('Waiting for handover code'), findsOneWidget);
-
-    // Card 3: Enter Handover Code
-    expect(find.text('ENTER HANDOVER CODE'), findsOneWidget);
+    // Step 1: Confirm pickup (matched -> inTransit)
     expect(find.byKey(const Key('confirmPickupActionBtn')), findsOneWidget);
-    expect(find.text('Confirm pickup'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('confirmPickupActionBtn')));
+    await tester.pumpAndSettle();
 
-    // Bottom action buttons
-    expect(find.byKey(const Key('dealChatBtn')), findsOneWidget);
-    expect(find.byKey(const Key('dealReportProblemBtn')), findsOneWidget);
-    expect(find.text('Chat'), findsOneWidget);
-    expect(find.text('Report a problem'), findsOneWidget);
+    // Now inTransit: PIN entry boxes appear
+    expect(find.text('ENTER HANDOVER CODE'), findsOneWidget);
+    expect(find.byKey(const Key('confirmDeliveryActionBtn')), findsOneWidget);
+
+    // Enter wrong PIN first -> shows validation error
+    final textFields = find.byType(TextField);
+    expect(textFields, findsNWidgets(4));
+    await tester.enterText(textFields.at(0), '1');
+    await tester.enterText(textFields.at(1), '1');
+    await tester.enterText(textFields.at(2), '1');
+    await tester.enterText(textFields.at(3), '1');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirmDeliveryActionBtn')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Incorrect verification PIN'), findsOneWidget);
+
+    // Enter real PIN (9315) -> completes delivery & releases escrow
+    await tester.enterText(textFields.at(0), '9');
+    await tester.enterText(textFields.at(1), '3');
+    await tester.enterText(textFields.at(2), '1');
+    await tester.enterText(textFields.at(3), '5');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirmDeliveryActionBtn')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Delivery completed! ৳550 has been released to your wallet.'),
+      findsOneWidget,
+    );
+    expect(find.text('৳550 released to you'), findsOneWidget);
   });
 
-  testWidgets('switches to Sender view and displays dark handover code card with 4 digits',
+  testWidgets('sender view auto-detects role and shows real handover PIN',
       (WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 1600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    await tester.pumpWidget(_buildHarness());
+    final deliveryDs = InMemoryDeliveryDataSource(
+      initialDeliveries: <DeliveryDto>[
+        _makeDeliveryDto(verificationPin: '9315'),
+      ],
+    );
+
+    await tester.pumpWidget(
+      _buildHarness(
+        dealId: 'parcel-1',
+        user: _senderUser,
+        deliveryDs: deliveryDs,
+      ),
+    );
     await tester.pumpAndSettle();
 
-    // Tap Sender toggle
-    await tester.tap(find.text('Sender'));
-    await tester.pumpAndSettle();
-
-    // Card 1: Sender view info
-    expect(find.text('RM'), findsOneWidget);
-    expect(find.text('Rafi Mahmud'), findsOneWidget);
-    expect(find.text('Carrying your Documents'), findsOneWidget);
-    expect(find.text('৳300 held until delivery'), findsOneWidget);
-
-    // Card 3: Dark Handover Code display card
+    expect(find.text('Kamal Hasan'), findsOneWidget);
+    expect(find.text('Carrying your Medical Kit'), findsOneWidget);
+    expect(find.text('৳550 held until delivery'), findsOneWidget);
     expect(find.text('HANDOVER CODE'), findsOneWidget);
-    expect(find.text('4'), findsOneWidget);
-    expect(find.text('8'), findsOneWidget);
-    expect(find.text('2'), findsOneWidget);
-    expect(find.text('7'), findsOneWidget);
+    expect(find.text('9'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
+    expect(find.text('1'), findsOneWidget);
+    expect(find.text('5'), findsOneWidget);
     expect(
-      find.text("Show this to Rafi at pickup. Don't share it earlier."),
+      find.text(
+          "Share this with Kamal Hasan at delivery. Don't share it earlier."),
       findsOneWidget,
     );
   });
 
-  testWidgets('carrier enters handover code and confirms pickup successfully',
+  testWidgets('reporting a problem submits dispute and updates deal status',
       (WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 1600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    await tester.pumpWidget(_buildHarness());
-    await tester.pumpAndSettle();
+    final deliveryDs = InMemoryDeliveryDataSource(
+      initialDeliveries: <DeliveryDto>[
+        _makeDeliveryDto(status: 'inTransit'),
+      ],
+    );
 
-    // Initially says "Waiting for handover code"
-    expect(find.text('Waiting for handover code'), findsOneWidget);
-
-    // Find TextField inputs for the 4 digits
-    final textFields = find.byType(TextField);
-    expect(textFields, findsNWidgets(4));
-
-    await tester.enterText(textFields.at(0), '4');
-    await tester.enterText(textFields.at(1), '8');
-    await tester.enterText(textFields.at(2), '2');
-    await tester.enterText(textFields.at(3), '7');
-    await tester.pumpAndSettle();
-
-    // Tap Confirm pickup
-    await tester.tap(find.byKey(const Key('confirmPickupActionBtn')));
-    await tester.pumpAndSettle();
-
-    // Status advances: Pickup Confirmed
-    expect(find.text('Pickup Confirmed'), findsOneWidget);
-    expect(find.text('Handover verified'), findsOneWidget);
-    expect(find.text('Receiver confirms'), findsOneWidget);
-  });
-
-  testWidgets('tapping Report a problem opens report modal sheet',
-      (WidgetTester tester) async {
-    await tester.binding.setSurfaceSize(const Size(800, 1600));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-
-    await tester.pumpWidget(_buildHarness());
+    await tester.pumpWidget(
+      _buildHarness(
+        dealId: 'del-1',
+        user: _senderUser,
+        deliveryDs: deliveryDs,
+      ),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('dealReportProblemBtn')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Select the issue you are experiencing with this deal.'), findsOneWidget);
-    expect(find.text('Submit report'), findsOneWidget);
+    await tester.tap(find.text('Partner unreachable via phone/chat'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Submit report'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('DISPUTE REPORTED'), findsOneWidget);
+    expect(find.text('Partner unreachable via phone/chat'), findsOneWidget);
+  });
+
+  testWidgets('shows empty state when user has no active deals',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final deliveryDs = InMemoryDeliveryDataSource();
+
+    await tester.pumpWidget(
+      _buildHarness(
+        user: _carrierUser,
+        deliveryDs: deliveryDs,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('No active deal found'), findsOneWidget);
   });
 }

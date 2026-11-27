@@ -9,6 +9,9 @@ import 'package:corridorshare/features/delivery/domain/usecases/verify_delivery.
 import 'package:corridorshare/features/parcels/data/datasources/in_memory_parcel_datasource.dart';
 import 'package:corridorshare/features/parcels/data/repositories/parcel_repository_impl.dart';
 import 'package:corridorshare/features/parcels/domain/entities/parcel_status.dart';
+import 'package:corridorshare/features/wallet/data/datasources/in_memory_wallet_datasource.dart';
+import 'package:corridorshare/features/wallet/data/repositories/wallet_repository_impl.dart';
+import 'package:corridorshare/features/wallet/domain/usecases/wallet_usecases.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -16,6 +19,9 @@ void main() {
   late DeliveryRepositoryImpl deliveryRepository;
   late InMemoryParcelDataSource parcelDataSource;
   late ParcelRepositoryImpl parcelRepository;
+  late InMemoryWalletDataSource walletDataSource;
+  late WalletRepositoryImpl walletRepository;
+  late ReleaseEscrow releaseEscrow;
 
   late ConfirmPickup confirmPickup;
   late VerifyDelivery verifyDelivery;
@@ -28,8 +34,19 @@ void main() {
     parcelDataSource = InMemoryParcelDataSource(seed: true);
     parcelRepository = ParcelRepositoryImpl(parcelDataSource);
 
+    walletDataSource = InMemoryWalletDataSource(
+      initialEscrows: {'sender-1': 500.0},
+      initialBalances: {'traveller-1': 0.0},
+    );
+    walletRepository = WalletRepositoryImpl(walletDataSource);
+    releaseEscrow = ReleaseEscrow(walletRepository);
+
     confirmPickup = ConfirmPickup(deliveryRepository, parcelRepository);
-    verifyDelivery = VerifyDelivery(deliveryRepository, parcelRepository);
+    verifyDelivery = VerifyDelivery(
+      deliveryRepository,
+      parcelRepository,
+      releaseEscrow: releaseEscrow,
+    );
     reportDispute = ReportDispute(deliveryRepository, parcelRepository);
     getDelivery = GetDelivery(deliveryRepository);
   });
@@ -99,6 +116,12 @@ void main() {
       // Verify underlying parcel status transitioned to delivered
       final parcelRes = await parcelRepository.getParcelById('parcel-3');
       expect(parcelRes.getOrThrow().status, ParcelStatus.delivered);
+
+      // Verify escrow funds released from sender to traveller
+      final senderWallet = await walletRepository.getWallet('sender-1');
+      expect(senderWallet.getOrThrow().escrowBalance, 0.0);
+      final travellerWallet = await walletRepository.getWallet('traveller-1');
+      expect(travellerWallet.getOrThrow().balance, 500.0);
     });
   });
 

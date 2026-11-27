@@ -1,5 +1,6 @@
 import 'package:corridorshare/core/di/injection.dart';
 import 'package:corridorshare/features/admin/domain/entities/platform_metrics.dart';
+import 'package:corridorshare/features/auth/domain/entities/auth_user.dart';
 import 'package:corridorshare/features/delivery/domain/entities/delivery.dart';
 import 'package:corridorshare/features/delivery/presentation/providers/delivery_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,6 +21,15 @@ final disputedDeliveriesProvider = FutureProvider<List<Delivery>>((ref) async {
       await ref.watch(adminRepositoryProvider).getDisputedDeliveries();
   return result.fold(
     (deliveries) => deliveries,
+    (failure) => throw failure,
+  );
+});
+
+final pendingVerificationsProvider = FutureProvider<List<AuthUser>>((ref) async {
+  final result =
+      await ref.watch(adminRepositoryProvider).getPendingIdentityVerifications();
+  return result.fold(
+    (users) => users,
     (failure) => throw failure,
   );
 });
@@ -54,9 +64,28 @@ class AdminActionController extends StateNotifier<AsyncValue<void>> {
       },
     );
   }
+
+  Future<bool> approveIdentity(String userId) async {
+    state = const AsyncValue<void>.loading();
+    final result =
+        await _ref.read(adminRepositoryProvider).approveIdentity(userId);
+    return result.fold(
+      (_) {
+        state = const AsyncValue<void>.data(null);
+        _ref.invalidate(pendingVerificationsProvider);
+        _ref.invalidate(platformMetricsProvider);
+        return true;
+      },
+      (failure) {
+        state = AsyncValue<void>.error(failure, StackTrace.current);
+        return false;
+      },
+    );
+  }
 }
 
 final adminActionControllerProvider =
     StateNotifierProvider<AdminActionController, AsyncValue<void>>((ref) {
   return AdminActionController(ref);
 });
+

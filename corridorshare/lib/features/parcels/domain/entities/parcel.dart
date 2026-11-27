@@ -4,7 +4,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 part 'parcel.freezed.dart';
 
-/// Represents a parcel posted by a sender. Pure Dart domain entity.
+/// Represents a parcel posted by a sender. Pure Dart domain entity (Part 1.2).
 @freezed
 abstract class Parcel with _$Parcel {
   const factory Parcel({
@@ -21,9 +21,12 @@ abstract class Parcel with _$Parcel {
     @Default(ParcelSize.medium) ParcelSize size,
     required DateTime deadline,
     required double offeredPrice,
+    @Default('') String receiverName,
+    @Default('') String receiverPhone,
     @Default(ParcelStatus.open) ParcelStatus status,
     @Default(false) bool hasProhibitedItemsDeclaration,
     String? note,
+    String? photoUrl,
     required DateTime createdAt,
   }) = _Parcel;
 }

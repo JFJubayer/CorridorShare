@@ -39,6 +39,48 @@ class _ChatsPageState extends ConsumerState<ChatsPage> {
     super.dispose();
   }
 
+  Future<void> _confirmDeleteChat(
+    BuildContext context,
+    ChatConversation conv,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.warmIvory,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'Delete chat?',
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            color: AppColors.darkCharcoal,
+          ),
+        ),
+        content: Text(
+          'This will delete your conversation with ${conv.counterpartName}.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: Key('confirmDeleteChat_${conv.offerId}'),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFD94848),
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await ref
+          .read(chatSendControllerProvider.notifier)
+          .deleteConversation(conv.offerId);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -277,6 +319,7 @@ class _ChatsPageState extends ConsumerState<ChatsPage> {
                               return _ConversationTile(
                                 conversation: conv,
                                 onTap: () => context.push('${AppRoutes.chats}/${conv.offerId}'),
+                                onDelete: () => _confirmDeleteChat(context, conv),
                               );
                             },
                           ),
@@ -416,10 +459,12 @@ class _ConversationTile extends StatelessWidget {
   const _ConversationTile({
     required this.conversation,
     required this.onTap,
+    this.onDelete,
   });
 
   final ChatConversation conversation;
   final VoidCallback onTap;
+  final VoidCallback? onDelete;
 
   String _formatTime(DateTime time) {
     final now = DateTime.now();
@@ -452,6 +497,7 @@ class _ConversationTile extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
+      onLongPress: onDelete,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Row(
@@ -514,6 +560,18 @@ class _ConversationTile extends StatelessWidget {
                           color: AppColors.ticketMutedText,
                         ),
                       ),
+                      if (onDelete != null) ...<Widget>[
+                        const SizedBox(width: 4),
+                        GestureDetector(
+                          key: Key('deleteChatButton_${conversation.offerId}'),
+                          onTap: onDelete,
+                          child: const Icon(
+                            Icons.delete_outline_rounded,
+                            size: 18,
+                            color: AppColors.ticketMutedText,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 5),

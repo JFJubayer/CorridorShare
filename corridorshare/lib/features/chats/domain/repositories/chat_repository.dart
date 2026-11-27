@@ -13,4 +13,11 @@ abstract class ChatRepository {
   Stream<List<ChatMessage>> getMessagesStream(String offerId);
 
   Future<Result<List<ChatConversation>>> getConversations(String currentUserId);
+
+  Future<Result<void>> deleteConversation(String offerId);
+
+  Future<Result<void>> deleteMessage({
+    required String offerId,
+    required String messageId,
+  });
 }

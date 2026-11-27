@@ -49,6 +49,10 @@ Widget _buildMyPostsHarness({
         path: '/deals',
         builder: (_, __) => const Scaffold(body: Text('Deals Screen')),
       ),
+      GoRoute(
+        path: '/deals/:id',
+        builder: (_, __) => const Scaffold(body: Text('Deals Screen')),
+      ),
     ],
   );
 
@@ -176,5 +180,56 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('New Trip Screen'), findsOneWidget);
+  });
+
+  testWidgets('excludes past-deadline parcels from MyPostsPage active list',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final now = DateTime.now();
+    final parcelDs = InMemoryParcelDataSource(
+      initialParcels: [
+        ParcelDto(
+          id: 'parcel-past-1',
+          senderId: 'user-1',
+          senderName: 'Tanvir Ahmed',
+          title: 'Expired Parcel',
+          fromDistrict: 'Dhaka',
+          fromArea: 'Farmgate',
+          toDistrict: 'Sylhet',
+          toArea: 'Town',
+          weightKg: 1.0,
+          size: 'small',
+          deadline: now.subtract(const Duration(days: 2)).toIso8601String(),
+          offeredPrice: 250.0,
+          status: 'open',
+          createdAt: now.subtract(const Duration(days: 4)).toIso8601String(),
+        ),
+        ParcelDto(
+          id: 'parcel-active-1',
+          senderId: 'user-1',
+          senderName: 'Tanvir Ahmed',
+          title: 'Active Parcel',
+          fromDistrict: 'Dhaka',
+          fromArea: 'Uttara',
+          toDistrict: 'Chattogram',
+          toArea: 'GEC',
+          weightKg: 2.0,
+          size: 'medium',
+          deadline: now.add(const Duration(days: 2)).toIso8601String(),
+          offeredPrice: 450.0,
+          status: 'open',
+          createdAt: now.toIso8601String(),
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(_buildMyPostsHarness(parcelDataSource: parcelDs));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Active Parcel · 2.0 kg'), findsOneWidget);
+    expect(find.text('Expired Parcel · 1.0 kg'), findsNothing);
+    expect(find.byKey(const Key('myPostsHistoryButton')), findsOneWidget);
   });
 }

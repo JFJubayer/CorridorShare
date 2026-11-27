@@ -167,7 +167,7 @@ class _DeliveryTrackingPageState extends ConsumerState<DeliveryTrackingPage> {
                 const SizedBox(height: 16),
 
                 // Recipient / Sender 4-Digit Verification PIN Box
-                if (isSender || delivery.status == DeliveryStatus.inTransit) ...<Widget>[
+                if (isSender) ...<Widget>[
                   Card(
                     elevation: 0,
                     color: Colors.green.shade50,

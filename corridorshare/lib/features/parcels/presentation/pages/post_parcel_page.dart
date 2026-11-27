@@ -1,6 +1,7 @@
 import 'package:corridorshare/core/presentation/widgets/route_selector_card.dart';
 import 'package:corridorshare/core/theme/app_colors.dart';
 import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
+import 'package:corridorshare/features/core/domain/services/post_eligibility_service.dart';
 import 'package:corridorshare/features/parcels/domain/entities/parcel.dart';
 import 'package:corridorshare/features/parcels/domain/entities/parcel_size.dart';
 import 'package:corridorshare/features/parcels/domain/entities/parcel_status.dart';
@@ -29,6 +30,10 @@ class _PostParcelPageState extends ConsumerState<PostParcelPage> {
       TextEditingController(text: '1.0');
   final TextEditingController _priceController =
       TextEditingController(text: '500');
+  final TextEditingController _receiverNameController =
+      TextEditingController(text: 'Receiver');
+  final TextEditingController _receiverPhoneController =
+      TextEditingController(text: '01700000000');
 
   ParcelSize _size = ParcelSize.medium;
   DateTime _deadline = DateTime.now().add(const Duration(days: 3));
@@ -60,6 +65,8 @@ class _PostParcelPageState extends ConsumerState<PostParcelPage> {
     _toAreaController.dispose();
     _weightController.dispose();
     _priceController.dispose();
+    _receiverNameController.dispose();
+    _receiverPhoneController.dispose();
     super.dispose();
   }
 
@@ -139,6 +146,25 @@ class _PostParcelPageState extends ConsumerState<PostParcelPage> {
     final DateTime now = DateTime.now();
 
     final currentUser = ref.read(currentUserProvider);
+    if (currentUser != null) {
+      final eligibility = PostEligibilityService.canPostParcel(
+        currentUser,
+        isDeclaredNoProhibited: _prohibitedDeclared,
+      );
+      if (eligibility.isErr) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              eligibility.errorOrNull?.message ??
+                  'Sender phone verification is required before posting a parcel.',
+            ),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+        return;
+      }
+    }
+
     final String senderId = currentUser?.id ?? '';
     final String senderName = currentUser != null && currentUser.name.isNotEmpty
         ? currentUser.name
@@ -162,6 +188,8 @@ class _PostParcelPageState extends ConsumerState<PostParcelPage> {
       offeredPrice: price,
       status: ParcelStatus.open,
       hasProhibitedItemsDeclaration: _prohibitedDeclared,
+      receiverName: _receiverNameController.text.trim(),
+      receiverPhone: _receiverPhoneController.text.trim(),
       note: null,
       createdAt: now,
     );

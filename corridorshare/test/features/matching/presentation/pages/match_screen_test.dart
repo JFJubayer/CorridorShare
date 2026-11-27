@@ -14,11 +14,28 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Widget _buildHarness({String? tripId, String? parcelId}) {
+Widget _buildHarness({String? tripId, String? parcelId, AuthUser? user}) {
+  final defaultUser = tripId != null
+      ? const AuthUser(
+          id: 'fake-uid-test',
+          phone: '+8801700000000',
+          name: 'Tanvir Ahmed',
+          verified: true,
+          ratingAvg: 4.8,
+        )
+      : AuthUser(
+          id: parcelId == 'parcel-1' ? 'sender-1' : 'sender-nila',
+          phone: '+8801800000000',
+          name: 'Nila Akter',
+          verified: true,
+          ratingAvg: 4.9,
+        );
+
   return ProviderScope(
     overrides: <Override>[
       tripDataSourceProvider.overrideWithValue(InMemoryTripDataSource(seed: true)),
       parcelDataSourceProvider.overrideWithValue(InMemoryParcelDataSource(seed: true)),
+      currentUserProvider.overrideWithValue(user ?? defaultUser),
     ],
     child: MaterialApp(
       locale: const Locale('en'),
@@ -333,6 +350,11 @@ void main() {
     await tester.tap(find.byKey(const Key('submitOfferButton')));
     await tester.pumpAndSettle();
 
+    // Confirm terms summary dialog
+    expect(find.byKey(const Key('confirmTermsButton')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('confirmTermsButton')));
+    await tester.pumpAndSettle();
+
     // MakeOfferSheet should be closed
     expect(find.byType(MakeOfferSheet), findsNothing);
 
@@ -348,6 +370,29 @@ void main() {
 
     // Remaining other 2 parcels still have Make offer buttons
     expect(find.text('Make offer'), findsNWidgets(2));
+  });
+
+  testWidgets('non-owner user is blocked from viewing match screen',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      _buildHarness(
+        tripId: 'trip-mymensingh',
+        user: const AuthUser(
+          id: 'unauthorized-user-99',
+          phone: '+8801999999999',
+          name: 'Intruder',
+          verified: true,
+          ratingAvg: 1.0,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Unauthorized Trip Matching'), findsOneWidget);
+    expect(find.text('Parcels on your trip'), findsNothing);
   });
 }
 

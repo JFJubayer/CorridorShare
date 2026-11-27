@@ -34,6 +34,84 @@ class _ChatConversationPageState extends ConsumerState<ChatConversationPage> {
     return offer?.travellerId ?? 'traveller-1';
   }
 
+  Future<void> _confirmDeleteChat() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.warmIvory,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'Delete chat?',
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            color: AppColors.darkCharcoal,
+          ),
+        ),
+        content: const Text(
+          'All messages in this conversation will be deleted.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('confirmDeleteChatDialogBtn'),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFD94848),
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      final ok = await ref
+          .read(chatSendControllerProvider.notifier)
+          .deleteConversation(widget.offerId);
+      if (ok && mounted) {
+        await Navigator.of(context).maybePop();
+      }
+    }
+  }
+
+  Future<void> _confirmDeleteMessage(String messageId) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.warmIvory,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'Delete message?',
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            color: AppColors.darkCharcoal,
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFD94848),
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await ref.read(chatSendControllerProvider.notifier).deleteMessage(
+            offerId: widget.offerId,
+            messageId: messageId,
+          );
+    }
+  }
+
   @override
   void dispose() {
     _messageController.dispose();
@@ -232,7 +310,7 @@ class _ChatConversationPageState extends ConsumerState<ChatConversationPage> {
   void _openDealDetails(dynamic offer) {
     final isSender = offer.senderId == _currentUserId;
     final roleParam = isSender ? 'sender' : 'carrier';
-    context.push('${AppRoutes.deals}?role=$roleParam');
+    context.push('${AppRoutes.deals}/${offer.id}?role=$roleParam');
   }
 
   String _getInitials(String name) {
@@ -344,12 +422,67 @@ class _ChatConversationPageState extends ConsumerState<ChatConversationPage> {
             );
           },
           loading: () => Text(l10n.tabChats),
-          error: (_, _) => Text(l10n.tabChats),
+          error: (_, _) {
+            final label = widget.offerId.startsWith('traveller_')
+                ? 'Traveller'
+                : (widget.offerId.startsWith('sender_')
+                    ? 'Sender'
+                    : 'Direct Chat');
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.darkCharcoal,
+                  ),
+                ),
+                const Text(
+                  'Pre-deal chat',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.ticketMutedText,
+                  ),
+                ),
+              ],
+            );
+          },
         ),
         actions: <Widget>[
-          IconButton(
+          PopupMenuButton<String>(
+            key: const Key('chatOptionsMenuButton'),
             icon: const Icon(Icons.more_vert, color: AppColors.darkCharcoal),
-            onPressed: () {},
+            onSelected: (value) {
+              if (value == 'delete') {
+                _confirmDeleteChat();
+              }
+            },
+            itemBuilder: (context) => const <PopupMenuEntry<String>>[
+              PopupMenuItem<String>(
+                key: Key('deleteChatMenuItem'),
+                value: 'delete',
+                child: Row(
+                  children: <Widget>[
+                    Icon(
+                      Icons.delete_outline_rounded,
+                      color: Color(0xFFD94848),
+                      size: 20,
+                    ),
+                    SizedBox(width: 8),
+                    Text(
+                      'Delete chat',
+                      style: TextStyle(
+                        color: Color(0xFFD94848),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -403,24 +536,32 @@ class _ChatConversationPageState extends ConsumerState<ChatConversationPage> {
               error: (_, _) => const SizedBox.shrink(),
             ),
 
-            // Handover safety notice
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 8, 16, 6),
+            // Handover & phone masking safety banner (Part 1.5)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFFBEA),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFFDE68A)),
+              ),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
+                children: const <Widget>[
                   Icon(
                     Icons.shield_outlined,
-                    size: 15,
-                    color: AppColors.ticketMutedText,
+                    size: 17,
+                    color: Color(0xFFB45309),
                   ),
-                  SizedBox(width: 6),
-                  Text(
-                    'Never share your handover code before pickup.',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.ticketMutedText,
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Keep all communication inside CorridorShare. Phone numbers are masked until escrow is funded.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF92400E),
+                        height: 1.25,
+                      ),
                     ),
                   ),
                 ],
@@ -457,6 +598,8 @@ class _ChatConversationPageState extends ConsumerState<ChatConversationPage> {
                       ),
                     );
                   }
+                  final isEscrowed = offerAsync.asData?.value.status == OfferStatus.accepted;
+
                   return ListView.builder(
                     controller: _scrollController,
                     padding: const EdgeInsets.symmetric(
@@ -467,7 +610,14 @@ class _ChatConversationPageState extends ConsumerState<ChatConversationPage> {
                     itemBuilder: (context, index) {
                       final msg = messages[index];
                       final isMine = msg.senderId == _currentUserId;
-                      return _MessageBubble(message: msg, isMine: isMine);
+                      return _MessageBubble(
+                        message: msg,
+                        isMine: isMine,
+                        isEscrowed: isEscrowed,
+                        onLongPress: isMine
+                            ? () => _confirmDeleteMessage(msg.id)
+                            : null,
+                      );
                     },
                   );
                 },
@@ -483,9 +633,43 @@ class _ChatConversationPageState extends ConsumerState<ChatConversationPage> {
               onSelected: (text) => _sendMessage(text),
             ),
 
-            // Bottom Message Input Bar
+            // Bottom Message Input Bar or Closed Negotiation Banner
             offerAsync.maybeWhen(
               data: (offer) {
+                final isClosed = offer.status == OfferStatus.rejected ||
+                    offer.status == OfferStatus.superseded ||
+                    offer.status == OfferStatus.outdated ||
+                    offer.status == OfferStatus.closed ||
+                    offer.status == OfferStatus.expired;
+
+                if (isClosed) {
+                  return Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                    margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF3F4F6),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFE5E7EB)),
+                    ),
+                    child: Row(
+                      children: const <Widget>[
+                        Icon(Icons.lock_outline, size: 18, color: Color(0xFF6B7280)),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'This negotiation is closed. New messages cannot be sent.',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF4B5563),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+
                 final isSender = offer.senderId == _currentUserId;
                 final counterpartName =
                     isSender ? offer.travellerName : offer.senderName;
@@ -811,10 +995,24 @@ class _MessageBubble extends StatelessWidget {
   const _MessageBubble({
     required this.message,
     required this.isMine,
+    this.isEscrowed = false,
+    this.onLongPress,
   });
 
   final dynamic message;
   final bool isMine;
+  final bool isEscrowed;
+  final VoidCallback? onLongPress;
+
+  static String _maskPhone(String text, bool isEscrowed) {
+    if (isEscrowed) return text;
+    final regex = RegExp(r'(\+?880\s?1[3-9]\d{2}|\b01[3-9]\d{2})[\s\-]?(\d{3})[\s\-]?(\d{3})');
+    return text.replaceAllMapped(regex, (m) {
+      final prefix = m.group(1) ?? '';
+      final lastPart = m.group(3) ?? '';
+      return '$prefix****$lastPart';
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -859,7 +1057,9 @@ class _MessageBubble extends StatelessWidget {
 
     return Align(
       alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
+      child: GestureDetector(
+        onLongPress: onLongPress,
+        child: Container(
         margin: const EdgeInsets.symmetric(vertical: 4),
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
         constraints: BoxConstraints(
@@ -880,7 +1080,7 @@ class _MessageBubble extends StatelessWidget {
               isMine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
           children: <Widget>[
             Text(
-              message.text,
+              _maskPhone(message.text as String, isEscrowed),
               style: TextStyle(
                 color: isMine ? Colors.white : AppColors.darkCharcoal,
                 fontSize: 15,
@@ -912,6 +1112,7 @@ class _MessageBubble extends StatelessWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }

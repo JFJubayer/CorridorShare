@@ -11,6 +11,8 @@ abstract class AuthUser with _$AuthUser {
     @Default('') String email,
     required String name,
     required bool verified,
+    @Default(false) bool isPhoneVerified,
+    @Default(false) bool isIdentityApproved,
     required double ratingAvg,
   }) = _AuthUser;
 }

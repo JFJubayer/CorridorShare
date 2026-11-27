@@ -5,12 +5,18 @@ import 'package:corridorshare/features/delivery/domain/entities/delivery_status.
 import 'package:corridorshare/features/delivery/domain/repositories/delivery_repository.dart';
 import 'package:corridorshare/features/parcels/domain/entities/parcel_status.dart';
 import 'package:corridorshare/features/parcels/domain/repositories/parcel_repository.dart';
+import 'package:corridorshare/features/wallet/domain/usecases/wallet_usecases.dart';
 
 class VerifyDelivery {
-  const VerifyDelivery(this._deliveryRepository, this._parcelRepository);
+  const VerifyDelivery(
+    this._deliveryRepository,
+    this._parcelRepository, {
+    ReleaseEscrow? releaseEscrow,
+  }) : _releaseEscrow = releaseEscrow;
 
   final DeliveryRepository _deliveryRepository;
   final ParcelRepository _parcelRepository;
+  final ReleaseEscrow? _releaseEscrow;
 
   Future<Result<Delivery>> call({
     required String deliveryId,
@@ -52,6 +58,24 @@ class VerifyDelivery {
               id: completedDelivery.parcelId,
               status: ParcelStatus.delivered,
             );
+
+            // Release escrow from sender to traveller
+            if (_releaseEscrow != null &&
+                completedDelivery.senderId.isNotEmpty &&
+                completedDelivery.travellerId.isNotEmpty &&
+                completedDelivery.agreedPrice > 0) {
+              try {
+                await _releaseEscrow(
+                  senderId: completedDelivery.senderId,
+                  travellerId: completedDelivery.travellerId,
+                  amount: completedDelivery.agreedPrice,
+                  referenceId: completedDelivery.id,
+                );
+              } catch (_) {
+                // Escrow release non-blocking
+              }
+            }
+
             return Ok<Delivery>(completedDelivery);
           },
           (failure) => Err<Delivery>(failure),

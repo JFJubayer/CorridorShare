@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 Widget _buildHarness({
   required String deliveryId,
   InMemoryDeliveryDataSource? deliveryDataSource,
+  AuthUser? user,
 }) {
   return ProviderScope(
     overrides: <Override>[
@@ -23,13 +24,14 @@ Widget _buildHarness({
         deliveryDataSource ?? InMemoryDeliveryDataSource(seed: true),
       ),
       currentUserProvider.overrideWithValue(
-        const AuthUser(
-          id: 'traveller-1',
-          phone: '+8801700000000',
-          name: 'Rafiqul Islam',
-          verified: true,
-          ratingAvg: 4.8,
-        ),
+        user ??
+            const AuthUser(
+              id: 'traveller-1',
+              phone: '+8801700000000',
+              name: 'Rafiqul Islam',
+              verified: true,
+              ratingAvg: 4.8,
+            ),
       ),
     ],
     child: MaterialApp(
@@ -189,5 +191,47 @@ void main() {
     // Dispute banner is shown in timeline
     expect(find.text('Dispute Raised'), findsOneWidget);
     expect(find.text('Sender gave incorrect phone contact.'), findsOneWidget);
+  });
+
+  testWidgets('verification PIN is hidden from traveller and visible to sender',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    // When viewed as traveller
+    await tester.pumpWidget(
+      _buildHarness(
+        deliveryId: 'delivery-1',
+        user: const AuthUser(
+          id: 'traveller-1',
+          phone: '+8801700000000',
+          name: 'Rafiqul Islam',
+          verified: true,
+          ratingAvg: 4.8,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Verification PIN must NEVER be exposed to traveller
+    expect(find.byKey(const Key('displayVerificationPin')), findsNothing);
+
+    // When viewed as sender
+    await tester.pumpWidget(
+      _buildHarness(
+        deliveryId: 'delivery-1',
+        user: const AuthUser(
+          id: 'sender-1',
+          phone: '+8801800000000',
+          name: 'Tanvir Ahmed',
+          verified: true,
+          ratingAvg: 4.9,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Verification PIN is visible to sender/recipient
+    expect(find.byKey(const Key('displayVerificationPin')), findsOneWidget);
   });
 }

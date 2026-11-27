@@ -1,16 +1,18 @@
 import 'package:corridorshare/core/utils/result.dart';
-import 'package:corridorshare/features/matching/domain/entities/match_check.dart';
+import 'package:corridorshare/features/matching/domain/services/match_engine.dart';
 import 'package:corridorshare/features/parcels/domain/entities/parcel.dart';
 import 'package:corridorshare/features/trips/domain/entities/trip.dart';
-import 'package:corridorshare/features/trips/domain/entities/trip_status.dart';
 import 'package:corridorshare/features/trips/domain/repositories/trip_repository.dart';
 
+/// Finds all trips that strictly qualify as a match for the given [parcel].
+///
+/// Uses the single authoritative domain [MatchEngine] (Part 1.3).
 class FindTripsForParcel {
   const FindTripsForParcel(this._tripRepository);
 
   final TripRepository _tripRepository;
 
-  Future<Result<List<Trip>>> call(Parcel parcel) async {
+  Future<Result<List<Trip>>> call(Parcel parcel, {DateTime? now}) async {
     final result = await _tripRepository.getTrips(
       fromDistrict: parcel.fromDistrict,
       toDistrict: parcel.toDistrict,
@@ -18,22 +20,13 @@ class FindTripsForParcel {
 
     return result.fold(
       (trips) {
-        final matches = trips.where((trip) {
-          if (trip.status != TripStatus.open) return false;
-          if (!MatchCheck.isRouteCompatible(trip: trip, parcel: parcel)) {
-            return false;
-          }
-          if (!MatchCheck.isDateCompatible(trip: trip, parcel: parcel)) {
-            return false;
-          }
-          if (!MatchCheck.isCapacityCompatible(trip: trip, parcel: parcel)) {
-            return false;
-          }
-          if (MatchCheck.isBlockedByNoCarry(trip: trip, parcel: parcel)) {
-            return false;
-          }
-          return true;
-        }).toList();
+        final matches = trips
+            .where((trip) => MatchEngine.isMatch(
+                  trip: trip,
+                  parcel: parcel,
+                  now: now,
+                ))
+            .toList();
 
         return Ok<List<Trip>>(matches);
       },

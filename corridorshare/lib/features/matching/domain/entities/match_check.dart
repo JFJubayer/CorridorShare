@@ -24,9 +24,13 @@ class MatchCheck {
       if (normalizedNoCarry.contains(normalized)) {
         return true;
       }
-      // Check partial substring match (e.g. "liquid" in "liquids")
+      // Check exact match or plural/stem match (e.g. "liquid" vs "liquids")
       for (final noCarry in normalizedNoCarry) {
-        if (normalized.contains(noCarry) || noCarry.contains(normalized)) {
+        if (normalized == noCarry ||
+            normalized == '${noCarry}s' ||
+            noCarry == '${normalized}s' ||
+            normalized == '${noCarry}es' ||
+            noCarry == '${normalized}es') {
           return true;
         }
       }
@@ -65,11 +69,12 @@ class MatchCheck {
     return !dep.isAfter(deadline);
   }
 
-  /// Checks if the trip has sufficient weight capacity.
+  /// Checks if the trip has sufficient spare weight capacity (capacity minus booked/reserved).
   static bool isCapacityCompatible({
     required Trip trip,
     required Parcel parcel,
   }) {
-    return parcel.weightKg <= trip.capacityKg;
+    final spareKg = trip.capacityKg - trip.bookedKg;
+    return parcel.weightKg > 0 && parcel.weightKg <= spareKg;
   }
 }

@@ -9,6 +9,7 @@ import 'package:corridorshare/features/offers/domain/usecases/create_offer.dart'
 import 'package:corridorshare/features/offers/domain/usecases/get_my_offers.dart';
 import 'package:corridorshare/features/offers/domain/usecases/reject_offer.dart';
 import 'package:corridorshare/features/parcels/presentation/providers/parcel_providers.dart';
+import 'package:corridorshare/features/wallet/presentation/providers/wallet_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 export 'package:corridorshare/core/di/injection.dart'
@@ -26,6 +27,9 @@ final acceptOfferUseCaseProvider = Provider<AcceptOffer>((ref) {
   return AcceptOffer(
     ref.watch(offerRepositoryProvider),
     ref.watch(parcelRepositoryProvider),
+    tripRepository: ref.watch(tripRepositoryProvider),
+    holdEscrow: ref.watch(holdEscrowUseCaseProvider),
+    deliveryRepository: ref.watch(deliveryRepositoryProvider),
   );
 });
 

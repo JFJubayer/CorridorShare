@@ -5,6 +5,7 @@ import 'package:corridorshare/features/delivery/domain/usecases/get_delivery.dar
 import 'package:corridorshare/features/delivery/domain/usecases/report_dispute.dart';
 import 'package:corridorshare/features/delivery/domain/usecases/verify_delivery.dart';
 import 'package:corridorshare/features/parcels/presentation/providers/parcel_providers.dart';
+import 'package:corridorshare/features/wallet/presentation/providers/wallet_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 export 'package:corridorshare/core/di/injection.dart'
@@ -21,6 +22,7 @@ final verifyDeliveryUseCaseProvider = Provider<VerifyDelivery>((ref) {
   return VerifyDelivery(
     ref.watch(deliveryRepositoryProvider),
     ref.watch(parcelRepositoryProvider),
+    releaseEscrow: ref.watch(releaseEscrowUseCaseProvider),
   );
 });
 

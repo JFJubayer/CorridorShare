@@ -1,3 +1,4 @@
+import 'package:corridorshare/features/trips/domain/entities/trip_medium.dart';
 import 'package:corridorshare/features/trips/domain/entities/trip_status.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
@@ -15,6 +16,7 @@ abstract class Trip with _$Trip {
     required String toDistrict,
     required String toArea,
     required DateTime departureDate,
+    @Default(TripMedium.bus) TripMedium medium,
     required double capacityKg,
     @Default(0.0) double bookedKg,
     @Default(0) int matchingParcelsCount,

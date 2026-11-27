@@ -1,4 +1,5 @@
 import 'package:corridorshare/features/trips/domain/entities/trip.dart';
+import 'package:corridorshare/features/trips/domain/entities/trip_medium.dart';
 import 'package:corridorshare/features/trips/domain/entities/trip_status.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
@@ -16,6 +17,7 @@ abstract class TripDto with _$TripDto {
     required String toDistrict,
     required String toArea,
     required String departureDate,
+    @Default('bus') String medium,
     required double capacityKg,
     @Default(0.0) double bookedKg,
     @Default(0) int matchingParcelsCount,
@@ -37,6 +39,7 @@ abstract class TripDto with _$TripDto {
         toDistrict: trip.toDistrict,
         toArea: trip.toArea,
         departureDate: trip.departureDate.toIso8601String(),
+        medium: trip.medium.name,
         capacityKg: trip.capacityKg,
         bookedKg: trip.bookedKg,
         matchingParcelsCount: trip.matchingParcelsCount,
@@ -58,6 +61,10 @@ extension TripDtoX on TripDto {
       toDistrict: toDistrict,
       toArea: toArea,
       departureDate: DateTime.parse(departureDate),
+      medium: TripMedium.values.firstWhere(
+        (e) => e.name == medium,
+        orElse: () => TripMedium.bus,
+      ),
       capacityKg: capacityKg,
       bookedKg: bookedKg,
       matchingParcelsCount: matchingParcelsCount,

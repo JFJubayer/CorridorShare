@@ -100,6 +100,51 @@ class ChatSendController extends StateNotifier<ChatSendState> {
       },
     );
   }
+
+  Future<bool> deleteConversation(String offerId) async {
+    final result = await _ref.read(chatRepositoryProvider).deleteConversation(offerId);
+    return result.fold(
+      (_) {
+        _ref.invalidate(conversationsProvider);
+        _ref.invalidate(chatMessagesStreamProvider(offerId));
+        return true;
+      },
+      (failure) {
+        if (mounted) {
+          state = ChatSendState(
+            isSending: false,
+            errorMessage: failure.message,
+          );
+        }
+        return false;
+      },
+    );
+  }
+
+  Future<bool> deleteMessage({
+    required String offerId,
+    required String messageId,
+  }) async {
+    final result = await _ref.read(chatRepositoryProvider).deleteMessage(
+          offerId: offerId,
+          messageId: messageId,
+        );
+    return result.fold(
+      (_) {
+        _ref.invalidate(conversationsProvider);
+        return true;
+      },
+      (failure) {
+        if (mounted) {
+          state = ChatSendState(
+            isSending: false,
+            errorMessage: failure.message,
+          );
+        }
+        return false;
+      },
+    );
+  }
 }
 
 final chatSendControllerProvider =

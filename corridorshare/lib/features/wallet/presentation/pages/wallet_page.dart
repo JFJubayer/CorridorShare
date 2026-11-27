@@ -2,7 +2,6 @@ import 'package:corridorshare/core/theme/app_colors.dart';
 import 'package:corridorshare/features/auth/domain/entities/auth_user.dart';
 import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
 import 'package:corridorshare/features/wallet/domain/entities/wallet.dart';
-import 'package:corridorshare/features/wallet/domain/entities/wallet_transaction.dart';
 import 'package:corridorshare/features/wallet/domain/entities/wallet_transaction_type.dart';
 import 'package:corridorshare/features/wallet/presentation/providers/wallet_providers.dart';
 import 'package:corridorshare/features/wallet/presentation/widgets/top_up_dialog.dart';
@@ -449,13 +448,25 @@ class _WalletPageState extends ConsumerState<WalletPage> {
                       borderRadius: BorderRadius.circular(24),
                     ),
                   ),
-                  onPressed: () {
+                  onPressed: () async {
                     Navigator.of(context).pop();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Simulated withdrawal request recorded.'),
-                      ),
-                    );
+                    final user = ref.read(currentUserProvider);
+                    final activeUserId = user?.id ?? '';
+                    if (availableBalance > 0 && activeUserId.isNotEmpty) {
+                      await ref
+                          .read(walletActionControllerProvider.notifier)
+                          .withdraw(
+                            userId: activeUserId,
+                            amount: availableBalance.toDouble(),
+                          );
+                    }
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Simulated withdrawal request recorded.'),
+                        ),
+                      );
+                    }
                   },
                   child: const Text(
                     'Confirm Simulated Payout',
@@ -482,84 +493,33 @@ class _WalletPageState extends ConsumerState<WalletPage> {
   List<_DisplayTransaction> _getCombinedTransactions(Wallet wallet) {
     final list = <_DisplayTransaction>[];
 
-    // If live wallet transactions exist, convert them
+    // Live wallet transactions only - no hardcoded mockup injection
     for (final tx in wallet.transactions) {
       list.add(_DisplayTransaction(
-        title: _titleFromType(tx.type),
+        title: _titleFromType(tx.type, tx.description),
         subtitle: tx.description.isNotEmpty ? tx.description : 'Demo funds',
         dateText: DateFormat('d MMM').format(tx.createdAt),
         amount: tx.amount.toInt(),
-        isInflow: tx.type.isCredit,
+        isInflow: tx.type.isCredit &&
+            !tx.description.toLowerCase().contains('release'),
         iconType: _iconTypeFromType(tx.type),
       ));
-    }
-
-    // Default seeded mockup transactions from design reference
-    final defaultMockupItems = <_DisplayTransaction>[
-      const _DisplayTransaction(
-        title: 'Earning',
-        subtitle: 'Gift box',
-        dateText: '17 Oct',
-        amount: 450,
-        isInflow: true,
-        iconType: _TxIconType.earning,
-      ),
-      const _DisplayTransaction(
-        title: 'Escrow hold',
-        subtitle: 'Documents',
-        dateText: '16 Oct',
-        amount: 300,
-        isInflow: false,
-        iconType: _TxIconType.escrowHold,
-      ),
-      const _DisplayTransaction(
-        title: 'Top-up',
-        subtitle: 'Demo funds',
-        dateText: '14 Oct',
-        amount: 1000,
-        isInflow: true,
-        iconType: _TxIconType.topUp,
-      ),
-      const _DisplayTransaction(
-        title: 'Refund',
-        subtitle: 'Books cancelled',
-        dateText: '12 Oct',
-        amount: 250,
-        isInflow: true,
-        iconType: _TxIconType.refund,
-      ),
-      const _DisplayTransaction(
-        title: 'Release',
-        subtitle: 'From escrow to Rafi',
-        dateText: '10 Oct',
-        amount: 300,
-        isInflow: false,
-        iconType: _TxIconType.release,
-      ),
-    ];
-
-    if (list.isEmpty) {
-      return defaultMockupItems;
-    }
-
-    // Append default history items that aren't duplicates
-    for (final def in defaultMockupItems) {
-      if (!list.any((l) => l.title == def.title && l.amount == def.amount)) {
-        list.add(def);
-      }
     }
 
     return list;
   }
 
-  static String _titleFromType(WalletTransactionType type) {
+  static String _titleFromType(WalletTransactionType type, [String description = '']) {
+    if (description.toLowerCase().contains('release')) {
+      return 'Release';
+    }
     switch (type) {
       case WalletTransactionType.topUp:
         return 'Top-up';
       case WalletTransactionType.escrowHold:
         return 'Escrow hold';
       case WalletTransactionType.escrowRelease:
-        return 'Release';
+        return 'Earning';
       case WalletTransactionType.refund:
         return 'Refund';
     }

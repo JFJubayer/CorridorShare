@@ -140,4 +140,30 @@ class InMemoryWalletDataSource implements WalletDataSource {
     _transactions.insert(0, tx);
     return tx;
   }
+
+  @override
+  Future<WalletTransactionDto> withdraw({
+    required String userId,
+    required double amount,
+  }) async {
+    final currentBal = _balances[userId] ?? 0.0;
+    if (currentBal < amount) {
+      throw const ValidationFailure(
+        'Insufficient available balance for simulated payout.',
+      );
+    }
+    _balances[userId] = currentBal - amount;
+
+    final now = DateTime.now();
+    final tx = WalletTransactionDto(
+      id: 'tx_${now.millisecondsSinceEpoch}',
+      userId: userId,
+      type: 'refund',
+      amount: amount,
+      description: 'Simulated payout',
+      createdAt: now.toIso8601String(),
+    );
+    _transactions.insert(0, tx);
+    return tx;
+  }
 }

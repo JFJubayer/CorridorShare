@@ -105,5 +105,17 @@ void main() {
       final docParcel = makeParcel(tags: const <String>['documents', 'books']);
       expect(MatchCheck.isBlockedByNoCarry(trip: trip, parcel: docParcel), isFalse);
     });
+
+    test('isBlockedByNoCarry avoids false positives from substring matching (art/smartphones, oil/spoilage)', () {
+      final trip = makeTrip(noCarry: const <String>['smartphones', 'cartridges', 'spoilage']);
+
+      // Tag "art" should NOT match "smartphones" or "cartridges"
+      final artParcel = makeParcel(tags: const <String>['art']);
+      expect(MatchCheck.isBlockedByNoCarry(trip: trip, parcel: artParcel), isFalse);
+
+      // Tag "oil" should NOT match "spoilage"
+      final oilParcel = makeParcel(tags: const <String>['oil']);
+      expect(MatchCheck.isBlockedByNoCarry(trip: trip, parcel: oilParcel), isFalse);
+    });
   });
 }

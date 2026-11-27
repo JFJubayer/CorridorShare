@@ -6,7 +6,6 @@ import 'package:corridorshare/features/parcels/presentation/providers/parcel_pro
 import 'package:corridorshare/features/reviews/presentation/widgets/reviews_list_widget.dart';
 import 'package:corridorshare/features/trips/presentation/providers/trip_providers.dart';
 import 'package:corridorshare/features/wallet/presentation/providers/wallet_providers.dart';
-import 'package:corridorshare/features/wallet/presentation/widgets/wallet_card.dart';
 import 'package:corridorshare/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -383,6 +382,26 @@ class ProfilePage extends ConsumerWidget {
                   endIndent: 16,
                 ),
 
+                // History (Past trips & parcels)
+                _ProfileMenuTile(
+                  key: const Key('historyTile'),
+                  icon: Icons.history_rounded,
+                  title: 'History',
+                  trailing: const Icon(
+                    Icons.chevron_right,
+                    color: AppColors.ticketMutedText,
+                    size: 20,
+                  ),
+                  onTap: () => context.push(AppRoutes.history),
+                ),
+                const Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: AppColors.cardBorder,
+                  indent: 16,
+                  endIndent: 16,
+                ),
+
                 // Wallet
                 _ProfileMenuTile(
                   key: const Key('walletTile'),
@@ -537,42 +556,6 @@ class ProfilePage extends ConsumerWidget {
       return '$thousands,$remainder';
     }
     return amount.toString();
-  }
-
-  void _showWalletSheet(BuildContext context, String userId) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.warmIvory,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (BuildContext sheetContext) {
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            16,
-            16,
-            24 + MediaQuery.paddingOf(sheetContext).bottom,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.cardBorder,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(height: 16),
-              WalletCard(userId: userId),
-            ],
-          ),
-        );
-      },
-    );
   }
 
   void _showReviewsSheet(BuildContext context, String userId) {
