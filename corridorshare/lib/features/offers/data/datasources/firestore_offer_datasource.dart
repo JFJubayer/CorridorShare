@@ -348,8 +348,16 @@ class FirestoreOfferDataSource implements OfferDataSource {
     if (_canSyncRemote) {
       try {
         if (_useNativeFirestore) {
-          final snapshot = await _collection.get();
-          for (final doc in snapshot.docs) {
+          final senderSnap = await _collection
+              .where('senderId', isEqualTo: userId)
+              .get();
+          final travellerSnap = await _collection
+              .where('travellerId', isEqualTo: userId)
+              .get();
+          for (final doc in <QueryDocumentSnapshot<Map<String, dynamic>>>[
+            ...senderSnap.docs,
+            ...travellerSnap.docs,
+          ]) {
             final map = Map<String, dynamic>.from(doc.data());
             map['id'] = doc.id;
             final dto = OfferDto.fromJson(map);

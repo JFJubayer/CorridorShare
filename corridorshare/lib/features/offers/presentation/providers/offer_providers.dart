@@ -95,10 +95,45 @@ class OfferActionController extends StateNotifier<OfferActionState> {
     final useCase = _ref.read(createOfferUseCaseProvider);
     final result = await useCase(offer);
     return result.fold(
-      (created) {
+      (created) async {
         state = OfferActionState(successOffer: created);
+
+        final currentUid = _ref.read(currentUserProvider)?.id;
+        final isSenderProposing =
+            created.lastCounterBy == created.senderId ||
+                created.lastProposedBy == created.senderId ||
+                (currentUid != null && currentUid == created.senderId);
+        final proposerId = isSenderProposing
+            ? created.senderId
+            : (created.travellerId.isNotEmpty
+                ? created.travellerId
+                : (currentUid ?? 'user'));
+        final proposerName = isSenderProposing
+            ? created.senderName
+            : created.travellerName;
+        final priceStr = created.price.truncateToDouble() == created.price
+            ? created.price.toInt().toString()
+            : created.price.toStringAsFixed(1);
+        final initialText = isSenderProposing
+            ? 'Hi ${created.travellerName}, I offered ৳$priceStr to carry "${created.parcelTitle}" (${created.fromDistrict} → ${created.toDistrict}).'
+            : 'Hi ${created.senderName}, I offered ৳$priceStr to carry "${created.parcelTitle}" (${created.fromDistrict} → ${created.toDistrict}).';
+
+        try {
+          final sendMessage = _ref.read(sendMessageUseCaseProvider);
+          await sendMessage(
+            offerId: created.id,
+            senderId: proposerId,
+            senderName: proposerName,
+            text: initialText,
+          );
+        } catch (_) {
+          // Initial message failure should not block offer creation
+        }
+
         _ref.invalidate(userOffersProvider);
         _ref.invalidate(parcelOffersProvider);
+        _ref.invalidate(conversationsProvider);
+        _ref.invalidate(chatMessagesStreamProvider(created.id));
         return true;
       },
       (failure) {
@@ -142,13 +177,15 @@ class OfferActionController extends StateNotifier<OfferActionState> {
           final sendMessage = _ref.read(sendMessageUseCaseProvider);
           await sendMessage(
             offerId: offerId,
-            senderId: 'system',
+            senderId: counterByUserId,
             senderName: 'System',
             text: '$counterName countered with an offer of ৳$priceStr',
           );
         } catch (_) {
           // System message failure should not block counter-offer success
         }
+        _ref.invalidate(conversationsProvider);
+        _ref.invalidate(chatMessagesStreamProvider(offerId));
 
         return true;
       },
@@ -185,12 +222,15 @@ class OfferActionController extends StateNotifier<OfferActionState> {
           final priceStr = accepted.price.truncateToDouble() == accepted.price
               ? accepted.price.toInt().toString()
               : accepted.price.toStringAsFixed(1);
+          final actorId = _ref.read(currentUserProvider)?.id;
+          final msgSenderId =
+              (actorId != null && actorId.isNotEmpty) ? actorId : 'system';
           try {
             final sendMessage = _ref.read(sendMessageUseCaseProvider);
             if (accepted.status == OfferStatus.accepted) {
               await sendMessage(
                 offerId: offerId,
-                senderId: 'system',
+                senderId: msgSenderId,
                 senderName: 'System',
                 text: 'Deal agreed! Both sender and traveller have accepted the offer of ৳$priceStr.',
               );
@@ -199,7 +239,7 @@ class OfferActionController extends StateNotifier<OfferActionState> {
               final waitingFor = accepted.senderAccepted ? accepted.travellerName : accepted.senderName;
               await sendMessage(
                 offerId: offerId,
-                senderId: 'system',
+                senderId: msgSenderId,
                 senderName: 'System',
                 text: '$who accepted the offer of ৳$priceStr. Awaiting confirmation from $waitingFor.',
               );
@@ -207,6 +247,7 @@ class OfferActionController extends StateNotifier<OfferActionState> {
           } catch (_) {
             // System message non-blocking
           }
+          _ref.invalidate(chatMessagesStreamProvider(offerId));
 
           return true;
         },

@@ -609,7 +609,9 @@ class _ChatConversationPageState extends ConsumerState<ChatConversationPage> {
                     itemCount: messages.length,
                     itemBuilder: (context, index) {
                       final msg = messages[index];
-                      final isMine = msg.senderId == _currentUserId;
+                      final isSystem =
+                          msg.senderId == 'system' || msg.senderName == 'System';
+                      final isMine = !isSystem && msg.senderId == _currentUserId;
                       return _MessageBubble(
                         message: msg,
                         isMine: isMine,
@@ -1016,7 +1018,7 @@ class _MessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (message.senderId == 'system') {
+    if (message.senderId == 'system' || message.senderName == 'System') {
       return Center(
         child: Container(
           margin: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
