@@ -1,3 +1,4 @@
+import 'package:corridorshare/core/theme/app_theme.dart';
 import 'package:corridorshare/features/offers/presentation/widgets/make_offer_sheet.dart';
 import 'package:corridorshare/features/parcels/domain/entities/parcel.dart';
 import 'package:corridorshare/features/trips/domain/entities/trip.dart';
@@ -97,5 +98,44 @@ void main() {
 
     // Submit button
     expect(find.byKey(const Key('submitOfferButton')), findsOneWidget);
+  });
+
+  testWidgets('MakeOfferSheet price field stays white and unfilled under dark theme',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(412, 915));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          locale: const Locale('en'),
+          localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: MakeOfferSheet(
+              trip: testTrip,
+              parcel: testParcel,
+              currentUserId: 'traveller-1',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final textField = tester.widget<TextField>(
+      find.descendant(
+        of: find.byKey(const Key('offerPriceField')),
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(textField.decoration?.filled, isFalse);
+    expect(textField.decoration?.fillColor, Colors.transparent);
   });
 }

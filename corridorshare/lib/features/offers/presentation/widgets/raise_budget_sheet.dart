@@ -135,11 +135,11 @@ class _RaiseBudgetSheetState extends ConsumerState<RaiseBudgetSheet> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             decoration: BoxDecoration(
-              color: const Color(0xFFFCFBF8),
+              color: Colors.white,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: AppColors.darkCharcoal,
-                width: 1.5,
+                color: AppColors.cardBorder,
+                width: 1.2,
               ),
             ),
             child: Row(
@@ -157,6 +157,7 @@ class _RaiseBudgetSheetState extends ConsumerState<RaiseBudgetSheet> {
                   child: TextField(
                     key: const Key('raiseBudgetField'),
                     controller: _budgetController,
+                    cursorColor: AppColors.darkCharcoal,
                     keyboardType: TextInputType.number,
                     style: const TextStyle(
                       fontSize: 26,
@@ -168,6 +169,8 @@ class _RaiseBudgetSheetState extends ConsumerState<RaiseBudgetSheet> {
                       border: InputBorder.none,
                       isDense: true,
                       contentPadding: EdgeInsets.zero,
+                      filled: false,
+                      fillColor: Colors.transparent,
                     ),
                   ),
                 ),

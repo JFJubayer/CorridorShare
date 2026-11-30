@@ -1,3 +1,4 @@
+import 'package:corridorshare/core/presentation/widgets/nav_circle_button.dart';
 import 'package:corridorshare/core/router/app_router.dart';
 import 'package:corridorshare/core/theme/app_colors.dart';
 import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
@@ -54,9 +55,10 @@ class _MyPostsPageState extends ConsumerState<MyPostsPage>
         backgroundColor: AppColors.warmIvory,
         elevation: 0,
         scrolledUnderElevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: AppColors.darkCharcoal),
-          onPressed: () => Navigator.of(context).maybePop(),
+        leadingWidth: 68,
+        leading: const Padding(
+          padding: EdgeInsets.only(left: 16),
+          child: Center(child: HomeNavButton()),
         ),
         title: const Text(
           'My parcels',

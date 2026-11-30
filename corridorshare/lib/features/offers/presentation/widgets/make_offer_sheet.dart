@@ -136,7 +136,11 @@ class _MakeOfferSheetState extends ConsumerState<MakeOfferSheet> {
     final currentPriceInt = int.tryParse(_priceController.text.trim()) ?? 0;
     final senderInitials = _getInitials(widget.parcel.senderName);
 
-    return Padding(
+    return Container(
+      decoration: const BoxDecoration(
+        color: AppColors.warmIvory,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
       padding: EdgeInsets.only(
         left: 20,
         right: 20,
@@ -375,11 +379,11 @@ class _MakeOfferSheetState extends ConsumerState<MakeOfferSheet> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFCFBF8),
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
-                    color: AppColors.darkCharcoal,
-                    width: 1.5,
+                    color: AppColors.cardBorder,
+                    width: 1.2,
                   ),
                 ),
                 child: Row(
@@ -397,6 +401,7 @@ class _MakeOfferSheetState extends ConsumerState<MakeOfferSheet> {
                       child: TextFormField(
                         key: const Key('offerPriceField'),
                         controller: _priceController,
+                        cursorColor: AppColors.darkCharcoal,
                         keyboardType:
                             const TextInputType.numberWithOptions(decimal: true),
                         style: const TextStyle(
@@ -409,6 +414,8 @@ class _MakeOfferSheetState extends ConsumerState<MakeOfferSheet> {
                           border: InputBorder.none,
                           isDense: true,
                           contentPadding: EdgeInsets.zero,
+                          filled: false,
+                          fillColor: Colors.transparent,
                           errorStyle: TextStyle(fontSize: 11, height: 1.1),
                         ),
                         validator: (val) {

@@ -1,3 +1,4 @@
+import 'package:corridorshare/core/presentation/widgets/nav_circle_button.dart';
 import 'package:corridorshare/core/router/app_router.dart';
 import 'package:corridorshare/core/theme/app_colors.dart';
 import 'package:corridorshare/features/chats/domain/entities/chat_conversation.dart';
@@ -94,21 +95,27 @@ class _ChatsPageState extends ConsumerState<ChatsPage> {
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: <Widget>[
-              // Top Header Bar with Chats title and Language toggle
+              // Top Header Bar with Home button, Chats title and Language toggle
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: <Widget>[
-                      Text(
-                        l10n.tabChats,
-                        style: const TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.w900,
-                          color: AppColors.darkCharcoal,
-                          letterSpacing: -0.5,
-                        ),
+                      Row(
+                        children: <Widget>[
+                          const HomeNavButton(),
+                          const SizedBox(width: 12),
+                          Text(
+                            l10n.tabChats,
+                            style: const TextStyle(
+                              fontSize: 28,
+                              fontWeight: FontWeight.w900,
+                              color: AppColors.darkCharcoal,
+                              letterSpacing: -0.5,
+                            ),
+                          ),
+                        ],
                       ),
                       _LanguageTogglePill(
                         currentLanguage: _selectedLanguage,

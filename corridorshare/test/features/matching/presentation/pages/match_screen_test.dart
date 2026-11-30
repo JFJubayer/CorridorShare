@@ -70,9 +70,7 @@ void main() {
     expect(find.text('Dhaka → Mymensingh'), findsOneWidget);
     expect(find.text('Edit trip'), findsOneWidget);
     expect(find.textContaining('2.8 kg free'), findsOneWidget);
-    expect(find.text("YOU WON'T CARRY"), findsOneWidget);
-    expect(find.text('Liquids'), findsOneWidget);
-    expect(find.text('Fragile'), findsOneWidget);
+    expect(find.text("YOU WON'T CARRY"), findsNothing);
 
     // Verify filter chips
     expect(find.text('Best match'), findsWidgets);
@@ -82,7 +80,7 @@ void main() {
     // Verify matching parcels
     expect(find.text('Documents · 1.2 kg'), findsOneWidget);
     expect(find.text('৳350'), findsOneWidget);
-    expect(find.text('Uttara → Mymensingh Sadar'), findsOneWidget);
+    expect(find.text('Uttara → Mymensingh Sadar'), findsWidgets);
     expect(find.textContaining('Nila Akter'), findsOneWidget);
     expect(find.text('On your route'), findsWidgets);
     expect(find.text('Fits 2.8 kg'), findsWidgets);
@@ -393,6 +391,19 @@ void main() {
 
     expect(find.text('Unauthorized Trip Matching'), findsOneWidget);
     expect(find.text('Parcels on your trip'), findsNothing);
+  });
+
+  testWidgets('renders Parcels on your trip cleanly on narrow 360px mobile width without overflow',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(_buildHarness(tripId: 'trip-mymensingh'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Parcels on your trip'), findsOneWidget);
+    expect(find.text("YOU WON'T CARRY"), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }
 

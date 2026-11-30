@@ -1,3 +1,4 @@
+import 'package:corridorshare/core/presentation/widgets/nav_circle_button.dart';
 import 'package:corridorshare/core/router/app_router.dart';
 import 'package:corridorshare/core/theme/app_colors.dart';
 import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
@@ -503,32 +504,15 @@ class _HomePageState extends ConsumerState<HomePage>
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                   child: Column(
                     children: <Widget>[
-                      // Top Row: App Brand & Quick Action Indicators
+                      // Top Row: Chats (top-left), App Brand, Profile (top-right)
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: <Widget>[
-                          // Circle button with back / app icon
-                          Container(
-                            width: 44,
-                            height: 44,
-                            decoration: const BoxDecoration(
-                              color: Colors.white,
-                              shape: BoxShape.circle,
-                              boxShadow: <BoxShadow>[
-                                BoxShadow(
-                                  color: Color(0x0A000000),
-                                  blurRadius: 8,
-                                  offset: Offset(0, 2),
-                                ),
-                              ],
-                            ),
-                            child: const Center(
-                              child: Icon(
-                                Icons.near_me,
-                                size: 20,
-                                color: AppColors.darkCharcoal,
-                              ),
-                            ),
+                          NavCircleButton(
+                            key: const Key('homeChatsButton'),
+                            tooltip: l10n.tabChats,
+                            icon: Icons.chat_bubble_outline_rounded,
+                            onPressed: () => context.go(AppRoutes.chats),
                           ),
 
                           // Brand Name
@@ -542,29 +526,11 @@ class _HomePageState extends ConsumerState<HomePage>
                             ),
                           ),
 
-                          // Profile / Language button
-                          Container(
-                            width: 44,
-                            height: 44,
-                            decoration: const BoxDecoration(
-                              color: Colors.white,
-                              shape: BoxShape.circle,
-                              boxShadow: <BoxShadow>[
-                                BoxShadow(
-                                  color: Color(0x0A000000),
-                                  blurRadius: 8,
-                                  offset: Offset(0, 2),
-                                ),
-                              ],
-                            ),
-                            child: IconButton(
-                              icon: const Icon(
-                                Icons.person_outline,
-                                size: 20,
-                                color: AppColors.darkCharcoal,
-                              ),
-                              onPressed: () => context.go(AppRoutes.profile),
-                            ),
+                          NavCircleButton(
+                            key: const Key('homeProfileButton'),
+                            tooltip: l10n.tabProfile,
+                            icon: Icons.person_outline,
+                            onPressed: () => context.go(AppRoutes.profile),
                           ),
                         ],
                       ),

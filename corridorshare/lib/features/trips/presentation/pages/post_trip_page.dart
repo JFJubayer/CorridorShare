@@ -15,11 +15,25 @@ class PostTripPage extends ConsumerStatefulWidget {
   const PostTripPage({
     this.initialTrip,
     this.tripId,
+    this.initialFromDistrict,
+    this.initialToDistrict,
+    this.initialFromArea,
+    this.initialToArea,
+    this.initialCapacityKg,
+    this.initialDepartureDate,
+    this.excludedNoCarryTags = const <String>[],
     super.key,
   });
 
   final Trip? initialTrip;
   final String? tripId;
+  final String? initialFromDistrict;
+  final String? initialToDistrict;
+  final String? initialFromArea;
+  final String? initialToArea;
+  final double? initialCapacityKg;
+  final DateTime? initialDepartureDate;
+  final List<String> excludedNoCarryTags;
 
   @override
   ConsumerState<PostTripPage> createState() => _PostTripPageState();
@@ -66,6 +80,44 @@ class _PostTripPageState extends ConsumerState<PostTripPage> {
           });
         }
       });
+    } else {
+      _applyPrefill();
+    }
+  }
+
+  void _applyPrefill() {
+    if (widget.initialFromDistrict != null &&
+        widget.initialFromDistrict!.isNotEmpty) {
+      _fromDistrict = widget.initialFromDistrict;
+    }
+    if (widget.initialToDistrict != null &&
+        widget.initialToDistrict!.isNotEmpty) {
+      _toDistrict = widget.initialToDistrict;
+    }
+    if (widget.initialFromArea != null && widget.initialFromArea!.isNotEmpty) {
+      _fromAreaController.text = widget.initialFromArea!;
+    }
+    if (widget.initialToArea != null && widget.initialToArea!.isNotEmpty) {
+      _toAreaController.text = widget.initialToArea!;
+    }
+    if (widget.initialCapacityKg != null && widget.initialCapacityKg! > 0) {
+      final cap = widget.initialCapacityKg! > 5.0 ? widget.initialCapacityKg! : 5.0;
+      _capacityController.text = cap.truncateToDouble() == cap
+          ? cap.toInt().toString()
+          : cap.toStringAsFixed(1);
+    }
+    if (widget.initialDepartureDate != null) {
+      final minDeparture = DateTime.now().add(const Duration(hours: 1));
+      final target = widget.initialDepartureDate!.isAfter(minDeparture)
+          ? widget.initialDepartureDate!
+          : minDeparture;
+      _departureDate = target;
+      _departureTime = TimeOfDay.fromDateTime(target);
+    }
+    if (widget.excludedNoCarryTags.isNotEmpty) {
+      final excluded =
+          widget.excludedNoCarryTags.map((t) => t.trim().toLowerCase()).toSet();
+      _noCarryTags.removeWhere((tag) => excluded.contains(tag.toLowerCase()));
     }
   }
 

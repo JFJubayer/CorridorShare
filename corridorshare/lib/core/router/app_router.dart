@@ -106,11 +106,26 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
       GoRoute(
         path: AppRoutes.newTrip,
         parentNavigatorKey: _rootNavigatorKey,
-        builder: (BuildContext context, GoRouterState state) =>
-            PostTripPage(
-              initialTrip: state.extra as Trip?,
-              tripId: state.uri.queryParameters['tripId'],
-            ),
+        builder: (BuildContext context, GoRouterState state) {
+          final qp = state.uri.queryParameters;
+          final deadlineMs = int.tryParse(qp['deadlineMs'] ?? '');
+          return PostTripPage(
+            initialTrip: state.extra is Trip ? state.extra as Trip : null,
+            tripId: qp['tripId'],
+            initialFromDistrict: qp['fromDistrict'],
+            initialToDistrict: qp['toDistrict'],
+            initialFromArea: qp['fromArea'],
+            initialToArea: qp['toArea'],
+            initialCapacityKg: double.tryParse(qp['capacityKg'] ?? ''),
+            initialDepartureDate: deadlineMs != null
+                ? DateTime.fromMillisecondsSinceEpoch(deadlineMs)
+                : null,
+            excludedNoCarryTags: (qp['excludeTags'] ?? '')
+                .split(',')
+                .where((s) => s.isNotEmpty)
+                .toList(),
+          );
+        },
       ),
       GoRoute(
         path: AppRoutes.newParcel,

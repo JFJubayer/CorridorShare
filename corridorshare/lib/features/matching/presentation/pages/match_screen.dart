@@ -431,13 +431,17 @@ class _MatchScreenState extends ConsumerState<MatchScreen> {
             icon: const Icon(Icons.arrow_back, color: AppColors.darkCharcoal),
             onPressed: () => Navigator.of(context).maybePop(),
           ),
-          title: const Text(
-            'Parcels on your trip',
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w900,
-              color: AppColors.darkCharcoal,
-              letterSpacing: -0.5,
+          title: const FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Parcels on your trip',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w900,
+                color: AppColors.darkCharcoal,
+                letterSpacing: -0.5,
+              ),
             ),
           ),
           actions: <Widget>[
@@ -697,6 +701,7 @@ class _MatchScreenState extends ConsumerState<MatchScreen> {
                   ),
                 ),
               ),
+              const SizedBox(width: 8),
               FilledButton(
                 key: const Key('editTripHeaderButton'),
                 onPressed: () async {
@@ -745,81 +750,6 @@ class _MatchScreenState extends ConsumerState<MatchScreen> {
               fontWeight: FontWeight.w500,
               color: Color(0xFF6E786B),
             ),
-          ),
-          const SizedBox(height: 12),
-
-          // Restrictions Row: YOU WON'T CARRY [Liquids] [Fragile]
-          Row(
-            children: <Widget>[
-              const Text(
-                "YOU WON'T CARRY",
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF7E867B),
-                  letterSpacing: 0.8,
-                ),
-              ),
-              const SizedBox(width: 8),
-              if (trip.noCarryTags.isNotEmpty)
-                ...trip.noCarryTags.map((tag) {
-                  final capitalized = tag.isEmpty
-                      ? ''
-                      : '${tag[0].toUpperCase()}${tag.substring(1)}';
-                  return Container(
-                    margin: const EdgeInsets.only(right: 6),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFBE8E7),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Text(
-                      capitalized,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFFA84242),
-                      ),
-                    ),
-                  );
-                })
-              else ...<Widget>[
-                Container(
-                  margin: const EdgeInsets.only(right: 6),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFBE8E7),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: const Text(
-                    'Liquids',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFFA84242),
-                    ),
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFBE8E7),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: const Text(
-                    'Fragile',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFFA84242),
-                    ),
-                  ),
-                ),
-              ],
-            ],
           ),
         ],
       ),
@@ -958,26 +888,33 @@ class _MatchScreenState extends ConsumerState<MatchScreen> {
                       ),
                     ),
                     const SizedBox(height: 3),
-                    Row(
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 4,
+                      runSpacing: 2,
                       children: <Widget>[
-                        Flexible(
-                          child: Text(
-                            parcel.senderName,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF6E786B),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Flexible(
+                              child: Text(
+                                parcel.senderName,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF6E786B),
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                            const SizedBox(width: 4),
+                            const Icon(
+                              Icons.check_circle,
+                              size: 15,
+                              color: Color(0xFF74A727),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 4),
-                        const Icon(
-                          Icons.check_circle,
-                          size: 15,
-                          color: Color(0xFF74A727),
-                        ),
-                        const SizedBox(width: 3),
                         Text(
                           '· by $deadlineFormatted',
                           style: const TextStyle(

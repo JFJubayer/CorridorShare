@@ -1,3 +1,4 @@
+import 'package:corridorshare/core/presentation/widgets/nav_circle_button.dart';
 import 'package:corridorshare/core/router/app_router.dart';
 import 'package:corridorshare/core/theme/app_colors.dart';
 import 'package:corridorshare/features/auth/domain/entities/auth_user.dart';
@@ -70,6 +71,11 @@ class ProfilePage extends ConsumerWidget {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
+        leadingWidth: 68,
+        leading: const Padding(
+          padding: EdgeInsets.only(left: 16),
+          child: Center(child: HomeNavButton()),
+        ),
         title: Text(
           l10n.tabProfile,
           style: const TextStyle(
