@@ -66,6 +66,9 @@ void main() {
     expect(find.byType(PhoneEntryPage), findsOneWidget);
     expect(find.byKey(const Key('emailField')), findsOneWidget);
     expect(find.byKey(const Key('passwordField')), findsOneWidget);
+    // The first screen says what the app is for and offers no dead ends.
+    expect(find.textContaining('Send a parcel with someone'), findsOneWidget);
+    expect(find.textContaining('Continue with'), findsNothing);
   });
 
   testWidgets('OtpVerificationPage renders and handles OTP verification',

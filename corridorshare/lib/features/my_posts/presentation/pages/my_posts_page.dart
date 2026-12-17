@@ -19,7 +19,10 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 class MyPostsPage extends ConsumerStatefulWidget {
-  const MyPostsPage({super.key});
+  const MyPostsPage({this.initialTab = 0, super.key});
+
+  /// 0 opens "Sending", 1 opens "Carrying".
+  final int initialTab;
 
   @override
   ConsumerState<MyPostsPage> createState() => _MyPostsPageState();
@@ -32,12 +35,26 @@ class _MyPostsPageState extends ConsumerState<MyPostsPage>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(
+      length: 2,
+      vsync: this,
+      initialIndex: widget.initialTab.clamp(0, 1),
+    );
     _tabController.addListener(() {
       if (!_tabController.indexIsChanging) {
         setState(() {});
       }
     });
+  }
+
+  @override
+  void didUpdateWidget(MyPostsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The page stays alive inside the shell, so a new link to it must still
+    // land on the tab it asked for.
+    if (oldWidget.initialTab != widget.initialTab) {
+      _tabController.animateTo(widget.initialTab.clamp(0, 1));
+    }
   }
 
   @override
@@ -64,7 +81,7 @@ class _MyPostsPageState extends ConsumerState<MyPostsPage>
           child: Center(child: HomeNavButton()),
         ),
         title: const Text(
-          'My parcels',
+          'My posts',
           style: TextStyle(
             fontSize: 22,
             fontWeight: FontWeight.w900,

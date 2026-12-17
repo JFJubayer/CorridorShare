@@ -44,6 +44,39 @@ void main() {
     expect(find.byType(ParcelCard), findsNothing);
   });
 
+  testWidgets('travellers/parcels switch is on the home screen itself',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(_buildHomeHarness());
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('People travelling who can carry your parcel.'),
+      findsOneWidget,
+    );
+
+    await tester.ensureVisible(find.byKey(const Key('homeFeedParcels')));
+    await tester.tap(find.byKey(const Key('homeFeedParcels')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ParcelCard), findsWidgets);
+    expect(find.byType(TripCard), findsNothing);
+    expect(
+      find.text('Parcels waiting for a traveller to carry them.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('no route is shown as selected until the user picks one',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(_buildHomeHarness());
+    await tester.pumpAndSettle();
+
+    expect(find.text('Showing all routes'), findsOneWidget);
+    expect(find.text('From anywhere'), findsOneWidget);
+    expect(find.text('ANY'), findsNWidgets(2));
+    expect(find.text('Choose a route to auto-match'), findsOneWidget);
+  });
+
   testWidgets('switches to parcels feed when toggled via sort & filter sheet',
       (WidgetTester tester) async {
     await tester.pumpWidget(_buildHomeHarness());

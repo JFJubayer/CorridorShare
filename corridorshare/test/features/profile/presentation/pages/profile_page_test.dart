@@ -99,6 +99,8 @@ void main() {
 
     // Menu Card
     expect(find.byKey(const Key('myParcelsTile')), findsOneWidget);
+    expect(find.byKey(const Key('myTripsTile')), findsOneWidget);
+    expect(find.text('Trips you posted and parcels you carry'), findsOneWidget);
     expect(find.byKey(const Key('historyTile')), findsOneWidget);
     expect(find.byKey(const Key('walletTile')), findsOneWidget);
     expect(find.byKey(const Key('walletBalanceDisplay')), findsOneWidget);

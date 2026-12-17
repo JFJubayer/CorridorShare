@@ -104,7 +104,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Header
-    expect(find.text('My parcels'), findsOneWidget);
+    expect(find.text('My posts'), findsOneWidget);
     expect(find.byKey(const Key('langBnButton')), findsOneWidget);
     expect(find.byKey(const Key('langEnButton')), findsOneWidget);
 

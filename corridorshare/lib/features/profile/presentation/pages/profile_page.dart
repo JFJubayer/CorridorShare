@@ -381,6 +381,7 @@ class ProfilePage extends ConsumerWidget {
                   key: const Key('myParcelsTile'),
                   icon: Icons.view_in_ar_outlined,
                   title: 'My parcels',
+                  subtitle: 'Parcels you are sending',
                   trailing: const Icon(
                     Icons.chevron_right,
                     color: AppColors.ticketMutedText,
@@ -396,11 +397,33 @@ class ProfilePage extends ConsumerWidget {
                   endIndent: 16,
                 ),
 
+                // Trips the user posted as a traveller
+                _ProfileMenuTile(
+                  key: const Key('myTripsTile'),
+                  icon: Icons.directions_bus_filled_outlined,
+                  title: 'My trips',
+                  subtitle: 'Trips you posted and parcels you carry',
+                  trailing: const Icon(
+                    Icons.chevron_right,
+                    color: AppColors.ticketMutedText,
+                    size: 20,
+                  ),
+                  onTap: () => context.go('${AppRoutes.myPosts}?tab=carrying'),
+                ),
+                const Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: AppColors.cardBorder,
+                  indent: 16,
+                  endIndent: 16,
+                ),
+
                 // Deals (Carrying & Sending)
                 _ProfileMenuTile(
                   key: const Key('dealsTile'),
                   icon: Icons.handshake_outlined,
                   title: 'Deals',
+                  subtitle: 'Agreed deliveries: pickup, PIN and tracking',
                   trailing: const Icon(
                     Icons.chevron_right,
                     color: AppColors.ticketMutedText,
@@ -421,6 +444,7 @@ class ProfilePage extends ConsumerWidget {
                   key: const Key('historyTile'),
                   icon: Icons.history_rounded,
                   title: 'History',
+                  subtitle: 'Completed and cancelled',
                   trailing: const Icon(
                     Icons.chevron_right,
                     color: AppColors.ticketMutedText,
@@ -842,9 +866,13 @@ class _ProfileMenuTile extends StatelessWidget {
     required this.onTap,
     this.iconColor = AppColors.darkCharcoal,
     this.titleColor = AppColors.darkCharcoal,
+    this.subtitle,
     this.trailing,
     super.key,
   });
+
+  /// One line saying what is behind the tile.
+  final String? subtitle;
 
   final IconData icon;
   final Color iconColor;
@@ -866,6 +894,16 @@ class _ProfileMenuTile extends StatelessWidget {
           color: titleColor,
         ),
       ),
+      subtitle: subtitle == null
+          ? null
+          : Text(
+              subtitle!,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: AppColors.ticketMutedText,
+              ),
+            ),
       trailing: trailing,
       contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 2),
       visualDensity: const VisualDensity(horizontal: 0, vertical: -1),

@@ -215,7 +215,10 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
               GoRoute(
                 path: AppRoutes.myPosts,
                 builder: (BuildContext context, GoRouterState state) =>
-                    const MyPostsPage(),
+                    MyPostsPage(
+                  initialTab:
+                      state.uri.queryParameters['tab'] == 'carrying' ? 1 : 0,
+                ),
               ),
             ],
           ),
