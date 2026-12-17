@@ -38,6 +38,7 @@ import 'package:corridorshare/features/parcels/data/datasources/parcel_datasourc
 import 'package:corridorshare/features/parcels/data/datasources/rest_parcel_datasource.dart';
 import 'package:corridorshare/features/parcels/data/repositories/parcel_repository_impl.dart';
 import 'package:corridorshare/features/parcels/domain/repositories/parcel_repository.dart';
+import 'package:corridorshare/features/reviews/data/datasources/firestore_review_datasource.dart';
 import 'package:corridorshare/features/reviews/data/datasources/in_memory_review_datasource.dart';
 import 'package:corridorshare/features/reviews/data/datasources/review_datasource.dart';
 import 'package:corridorshare/features/reviews/data/repositories/review_repository_impl.dart';
@@ -48,6 +49,7 @@ import 'package:corridorshare/features/trips/data/datasources/rest_trip_datasour
 import 'package:corridorshare/features/trips/data/datasources/trip_datasource.dart';
 import 'package:corridorshare/features/trips/data/repositories/trip_repository_impl.dart';
 import 'package:corridorshare/features/trips/domain/repositories/trip_repository.dart';
+import 'package:corridorshare/features/wallet/data/datasources/firestore_wallet_datasource.dart';
 import 'package:corridorshare/features/wallet/data/datasources/in_memory_wallet_datasource.dart';
 import 'package:corridorshare/features/wallet/data/datasources/wallet_datasource.dart';
 import 'package:corridorshare/features/wallet/data/repositories/wallet_repository_impl.dart';
@@ -170,6 +172,15 @@ final deliveryRepositoryProvider = Provider<DeliveryRepository>((ref) {
 
 // --- Wallet ---
 final walletDataSourceProvider = Provider<WalletDataSource>((ref) {
+  if (Firebase.apps.isNotEmpty) {
+    return FirestoreWalletDataSource(
+      firestore: FirebaseFirestore.instance,
+      currentUserId: () => ref.read(currentUserProvider)?.id,
+      isAdmin: () => ref.read(isAdminProvider.future),
+    );
+  }
+  // There is no REST variant: without the native Firebase SDK the demo
+  // wallet lives in memory and is lost when the app closes.
   return InMemoryWalletDataSource();
 });
 
@@ -180,6 +191,14 @@ final walletRepositoryProvider = Provider<WalletRepository>((ref) {
 
 // --- Reviews ---
 final reviewDataSourceProvider = Provider<ReviewDataSource>((ref) {
+  if (Firebase.apps.isNotEmpty) {
+    return FirestoreReviewDataSource(
+      firestore: FirebaseFirestore.instance,
+      currentUserId: () => ref.read(currentUserProvider)?.id,
+    );
+  }
+  // There is no REST variant: without the native Firebase SDK reviews live
+  // in memory and are lost when the app closes.
   return InMemoryReviewDataSource();
 });
 

@@ -113,10 +113,33 @@ class _WalletPageState extends ConsumerState<WalletPage> {
         loading: () => const Center(
           child: CircularProgressIndicator(),
         ),
-        error: (_, _) => _buildWalletContent(
-          context,
-          const Wallet(userId: '', balance: 1250, escrowBalance: 300),
-          activeUserId,
+        error: (error, _) => Center(
+          key: const Key('walletLoadError'),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                const Icon(Icons.cloud_off_outlined, size: 40),
+                const SizedBox(height: 12),
+                const Text(
+                  'Could not load your wallet.',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  error.toString().replaceFirst('Exception: ', ''),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: () =>
+                      ref.invalidate(userWalletProvider(activeUserId)),
+                  child: const Text('Try again'),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -128,8 +151,8 @@ class _WalletPageState extends ConsumerState<WalletPage> {
     String activeUserId,
   ) {
     final balanceInt = wallet.balance.toInt();
-    final escrowInt = wallet.escrowBalance > 0 ? wallet.escrowBalance.toInt() : 300;
-    final displayBalance = wallet.balance == 0 && activeUserId.isEmpty ? 1250 : balanceInt;
+    final escrowInt = wallet.escrowBalance.toInt();
+    final displayBalance = balanceInt;
 
     // Build unified transactions list
     final allTransactions = _getCombinedTransactions(wallet);
@@ -309,6 +332,18 @@ class _WalletPageState extends ConsumerState<WalletPage> {
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 14),
+
+              // Demo credit notice
+              const Text(
+                'Demo credit only. Top-ups are free and nothing here is real money.',
+                key: Key('walletDemoCreditNotice'),
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: Color(0xFF8B9B90),
+                ),
               ),
             ],
           ),

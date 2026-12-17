@@ -14,7 +14,9 @@ command was run and its result observed.
 | Offers (propose, counter, accept, reject) | Server-backed, transactional | 8 data-source tests |
 | Agreement (offer, parcel, trip and delivery change in one transaction) | Atomic, enforced by the security rules | 14 data-source tests; 8 security-rule tests on the emulator. Not run against the live project |
 | Pickup, hand-over PIN (secret from the traveller, 5 attempts), disputes | Enforced by the security rules | 16 data-source tests; 15 security-rule tests on the emulator. Not run against the live project |
-| Security rules (chat, profiles, offers, parcels, trips, deliveries) | Written and tested, **not deployed** | `rules-test/` on the emulator: 35 pass |
+| Demo wallet (top-up, escrow hold, release, payout, refund) | A ledger on Firestore, native Firebase builds only | 9 data-source tests; 10 security-rule tests on the emulator. Not run against the live project |
+| Reviews (one per person and delivery, average rating) | On Firestore, native Firebase builds only | 5 data-source tests; 4 security-rule tests on the emulator. Not run against the live project |
+| Security rules (chat, profiles, offers, parcels, trips, deliveries, wallet, reviews) | Written and tested, **not deployed** | `rules-test/` on the emulator: 49 pass |
 | Android debug build | Works | `flutter build apk --debug` produced an APK (before the signing change below) |
 | Android release signing | Configured | `gradlew :app:signingReport`: release uses `key.properties` when present, the debug key otherwise |
 | Android release build | **Not verified** | The build exhausted the memory of the 7 GB development laptop and was abandoned. Build it on CI or a larger machine |
@@ -100,22 +102,43 @@ These are real limitations of the current app, in rough order of impact.
    parcel, change booked capacity), a delivery cannot be cancelled by its
    participants, and only an admin (see step 2) can close a dispute or unlock
    a delivery after five wrong PINs.
-2. **Wallet, reviews and the admin dashboard are in-memory.** Balances, ratings
-   and KPIs reset when the app restarts and are not shared between users. The
-   wallet is demo money.
-3. **Trips, parcels and deliveries still hide server errors.** Their Firestore
+2. **The wallet is demo credit and its escrow is bookkeeping, not a
+   guarantee.** Balances are a ledger in Firestore
+   (`users/{uid}/wallet_transactions`), added up by the app; topping up is
+   free. The rules tie every hold, release, payout and refund to a real
+   delivery, the right person and the agreed price, and nothing can be edited
+   or deleted. They cannot add up a ledger, so "not more than the balance" is
+   checked by the app only, a deal can be agreed without credit, and its
+   traveller is credited on delivery all the same. Each person's entries are
+   written by their own phone, at the latest when they open the wallet. The
+   wallet page still shows placeholder numbers (৳300 in escrow when nothing is
+   held, ৳1,250 and ৳300 when the wallet cannot be loaded) and "Withdraw"
+   reports success whatever happened. On the Linux desktop build (REST) the
+   wallet and reviews are still in memory.
+3. **Ratings shown are not computed from reviews.** Reviews are stored in
+   Firestore and their average is shown above the review list, but the rating
+   on a profile is the stored `ratingAvg` (5.0 for everyone, nothing updates
+   it) and the one on an offer is whatever the offer was created with.
+4. **The admin dashboard is partly made up.** Its KPIs add fixed numbers to
+   the real counts and the identity queue is a hardcoded list; approving an
+   identity changes nothing on the server. Closing a dispute with "refund
+   the sender" marks the delivery `escrowRefunded`, which is what stops the
+   traveller's payout; every other outcome, "dismiss" included, pays the
+   traveller. Covered by data-source and emulator tests only: no account has
+   the admin claim yet (step 2).
+5. **Trips, parcels and deliveries still hide server errors.** Their Firestore
    data sources log a failed write and carry on, and deliveries keep a local
    cache. They need the same treatment chat and offers received here.
-4. **No photo upload.** Cloudinary is configured, but no screen picks or
+6. **No photo upload.** Cloudinary is configured, but no screen picks or
    uploads an image, so parcel and pickup-proof photos do not exist yet.
-5. **Identity approval is bypassed.** `UserDto.toDomain` treats any `verified`
+7. **Identity approval is bypassed.** `UserDto.toDomain` treats any `verified`
    user as identity-approved, so travellers can post trips without admin
    review. Removing the shortcut needs an admin (step 2) first.
-6. **Status messages can be imitated.** "Deal agreed" style messages are
+8. **Status messages can be imitated.** "Deal agreed" style messages are
    ordinary chat messages with the sender name `System`. A participant could
    write one by hand. They should come from a Cloud Function.
-7. **No push notifications.** `firebase_messaging` is a dependency but nothing
+9. **No push notifications.** `firebase_messaging` is a dependency but nothing
    registers a device or sends a notification; new messages only appear while
    the app is open.
-8. **Much of the UI is English-only** even though Bangla is offered; many
+10. **Much of the UI is English-only** even though Bangla is offered; many
    screens use hardcoded strings instead of the ARB files.

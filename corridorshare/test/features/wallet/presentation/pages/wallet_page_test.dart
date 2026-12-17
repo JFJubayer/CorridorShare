@@ -121,6 +121,7 @@ void main() {
     // Dark Card
     expect(find.text('Demo wallet'), findsOneWidget);
     expect(find.text('No real money'), findsOneWidget);
+    expect(find.byKey(const Key('walletDemoCreditNotice')), findsOneWidget);
     expect(find.text('Available balance'), findsOneWidget);
     expect(find.text('৳1,250'), findsOneWidget);
     expect(find.text('In escrow'), findsOneWidget);

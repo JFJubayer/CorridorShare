@@ -938,3 +938,354 @@ describe('hand-over PIN', () => {
     await assertFails(updateDoc(doc(db('bob'), 'parcels/parcel-old'), { status: 'delivered' }));
   });
 });
+
+// ---------------------------------------------------------------------------
+// Demo wallet and reviews. Both hang off the delivery Alice and Bob agreed on
+// for ৳300. The helpers below are the writes of FirestoreWalletDataSource and
+// FirestoreReviewDataSource.
+// ---------------------------------------------------------------------------
+
+/** Hand-over from start to finish: the delivery ends up delivered. */
+async function deliver() {
+  await openAsSender('alice', '4821');
+  await confirmPickup('bob');
+  await recordPin('bob', '4821');
+  await markDelivered('bob');
+}
+
+const ENTRY_TYPES = {
+  topup: 'topUp',
+  withdraw: 'refund',
+  hold: 'escrowHold',
+  release: 'escrowRelease',
+  payout: 'escrowRelease',
+  refund: 'refund',
+};
+
+/**
+ * A ledger entry as FirestoreWalletDataSource.document builds it: `kind` is
+ * the prefix of its id. `change` lets a test play a dishonest client.
+ */
+function ledgerEntry(uid, kind, { owner = uid, deliveryId = 'deal1', amount = 300, id, change = {} } = {}) {
+  const forDelivery = !['topup', 'withdraw'].includes(kind);
+  const entryId = id ?? `${kind}_${forDelivery ? deliveryId : 'Fq3xK9aZ'}`;
+  return [
+    doc(db(uid), 'users', owner, 'wallet_transactions', entryId),
+    {
+      id: entryId,
+      userId: owner,
+      type: ENTRY_TYPES[kind],
+      amount,
+      ...(forDelivery ? { referenceId: deliveryId } : {}),
+      description: 'Demo',
+      createdAt: now(),
+      ...change,
+    },
+  ];
+}
+
+/** FirestoreWalletDataSource._record: an entry is stored once and never overwritten. */
+function record(uid, kind, options) {
+  const [ref, data] = ledgerEntry(uid, kind, options);
+  return runTransaction(ref.firestore, async (tx) => {
+    if (!(await tx.get(ref)).exists()) tx.set(ref, data);
+  });
+}
+
+/** The same entry written blindly, the way a modified client would. */
+const forge = (uid, kind, options) => setDoc(...ledgerEntry(uid, kind, options));
+
+describe('wallet ledger', () => {
+  const entries = (uid, owner = uid) => collection(db(uid), 'users', owner, 'wallet_transactions');
+
+  beforeEach(async () => {
+    await seedMarket();
+  });
+
+  test('a top-up is free demo credit, capped, and only in your own ledger', async () => {
+    await assertFails(forge('alice', 'topup', { amount: 50001 }));
+    await assertFails(forge('alice', 'topup', { amount: 0 }));
+    await assertFails(forge('alice', 'topup', { amount: -500 }));
+    await assertFails(forge('alice', 'topup', { amount: '500' }));
+    // Not in someone else's ledger, in either direction.
+    await assertFails(forge('bob', 'topup', { owner: 'alice' }));
+    await assertFails(forge('alice', 'topup', { change: { userId: 'bob' } }));
+    // Only the entries the app knows, under the ids it gives them.
+    await assertFails(forge('alice', 'topup', { id: 'tx_1700000000000' }));
+    await assertFails(forge('alice', 'topup', { id: 'bonus_Fq3xK9aZ', change: { type: 'bonus' } }));
+    await assertFails(forge('alice', 'topup', { change: { type: 'escrowRelease' } }));
+    await assertFails(forge('alice', 'topup', { change: { id: 'topup_other' } }));
+    await assertFails(forge('alice', 'topup', { change: { balance: 1000000 } }));
+    await assertFails(forge('alice', 'topup', { change: { createdAt: 'yesterday' } }));
+    await assertFails(forge('alice', 'topup', { change: { referenceId: 'deal1' } }));
+
+    await assertSucceeds(record('alice', 'topup', { amount: 500 }));
+    await assertSucceeds(record('alice', 'topup', { amount: 50000, id: 'topup_Zz9' }));
+
+    await assertSucceeds(getDocs(entries('alice')));
+    await assertFails(getDocs(entries('bob', 'alice')));
+    await assertFails(getDoc(doc(db('bob'), 'users/alice/wallet_transactions/topup_Fq3xK9aZ')));
+    await assertSucceeds(getDocs(collection(admin(), 'users/alice/wallet_transactions')));
+  });
+
+  test('entries are never edited or deleted, by anyone', async () => {
+    await record('alice', 'topup', { amount: 500 });
+    const [ref] = ledgerEntry('alice', 'topup');
+
+    await assertFails(updateDoc(ref, { amount: 50000 }));
+    await assertFails(forge('alice', 'topup', { amount: 50000 }));
+    await assertFails(deleteDoc(ref));
+    await assertFails(updateDoc(doc(admin(), ref.path), { amount: 50000 }));
+    await assertFails(deleteDoc(doc(admin(), ref.path)));
+    // Recording it again changes nothing.
+    await assertSucceeds(record('alice', 'topup', { amount: 50000 }));
+    assert.equal((await stored(ref.path)).amount, 500);
+  });
+
+  test('a withdrawal is the owner\'s own entry', async () => {
+    await assertFails(forge('bob', 'withdraw', { owner: 'alice' }));
+    await assertFails(forge('alice', 'withdraw', { amount: 0 }));
+    await assertFails(forge('alice', 'withdraw', { change: { type: 'topUp' } }));
+    await assertFails(forge('alice', 'withdraw', { change: { referenceId: 'deal1' } }));
+    await assertSucceeds(record('alice', 'withdraw', { amount: 200 }));
+  });
+
+  test('the sender holds the agreed price, once, for a delivery that exists', async () => {
+    // Nothing is agreed yet: there is no delivery to hold escrow for.
+    await assertFails(forge('alice', 'hold'));
+    await accept('bob');
+
+    await assertFails(forge('alice', 'hold', { amount: 1 }));
+    await assertFails(forge('alice', 'hold', { amount: 3000 }));
+    await assertFails(forge('alice', 'hold', { id: 'hold_other' }));
+    await assertFails(forge('alice', 'hold', { id: 'hold_deal1_again' }));
+    await assertFails(forge('alice', 'hold', { deliveryId: 'no-such-delivery' }));
+    await assertFails(forge('alice', 'hold', { change: { type: 'topUp' } }));
+    // The traveller has nothing to hold, and nobody holds in Alice's name.
+    await assertFails(forge('bob', 'hold'));
+    await assertFails(forge('carol', 'hold'));
+    await assertFails(forge('bob', 'hold', { owner: 'alice' }));
+
+    await assertSucceeds(record('alice', 'hold'));
+    await assertSucceeds(record('alice', 'hold'));
+    await assertFails(forge('alice', 'hold'));
+    assert.deepEqual(
+      (await unruled((fs) => getDocs(collection(fs, 'users/alice/wallet_transactions')))).docs.map((d) => d.id),
+      ['hold_deal1'],
+    );
+  });
+
+  test('the traveller is paid, and the escrow released, only once the delivery is delivered', async () => {
+    await accept('bob');
+    await record('alice', 'hold');
+
+    // Agreed, then picked up: nothing is earned yet.
+    await assertFails(forge('bob', 'payout'));
+    await assertFails(forge('alice', 'release'));
+    await openAsSender('alice', '4821');
+    await confirmPickup('bob');
+    await assertFails(forge('bob', 'payout'));
+    await assertFails(forge('alice', 'release'));
+    await recordPin('bob', '4821');
+    await markDelivered('bob');
+
+    // Delivered. The payout is the traveller's, for the agreed price, once.
+    await assertFails(forge('alice', 'payout'));
+    await assertFails(forge('carol', 'payout'));
+    await assertFails(forge('alice', 'payout', { owner: 'bob' }));
+    await assertFails(forge('bob', 'payout', { amount: 3000 }));
+    await assertFails(forge('bob', 'payout', { amount: 300.5 }));
+    await assertFails(forge('bob', 'payout', { id: 'payout_deal1_again' }));
+    await assertFails(forge('bob', 'payout', { id: 'payout_other' }));
+    await assertFails(forge('bob', 'payout', { deliveryId: 'no-such-delivery' }));
+    await assertFails(forge('bob', 'payout', { change: { type: 'topUp' } }));
+    await assertSucceeds(record('bob', 'payout'));
+    await assertSucceeds(record('bob', 'payout'));
+    await assertFails(forge('bob', 'payout'));
+
+    // The release is the sender's side of it; a released escrow is not refunded.
+    await assertFails(forge('bob', 'release'));
+    await assertFails(forge('alice', 'release', { amount: 1 }));
+    await assertFails(forge('alice', 'refund'));
+    await assertSucceeds(record('alice', 'release'));
+    await assertFails(forge('alice', 'refund'));
+  });
+
+  test('escrow that was never held is neither released nor refunded', async () => {
+    await accept('bob');
+    await deliver();
+
+    await assertFails(forge('alice', 'release'));
+    await assertFails(forge('alice', 'refund'));
+    // The sender who opens the wallet late still pays: hold, then release.
+    await assertSucceeds(record('alice', 'hold'));
+    await assertSucceeds(record('alice', 'release'));
+  });
+
+  test('a cancelled delivery refunds the hold and pays nobody', async () => {
+    await accept('bob');
+    await assertFails(forge('alice', 'refund'));
+    await record('alice', 'hold');
+    // Not while the delivery is under way.
+    await assertFails(forge('alice', 'refund'));
+
+    await unruled((fs) => updateDoc(doc(fs, 'deliveries/deal1'), { status: 'cancelled' }));
+    await assertFails(forge('bob', 'payout'));
+    await assertFails(forge('alice', 'release'));
+    await assertFails(forge('bob', 'refund'));
+    await assertFails(forge('alice', 'refund', { amount: 3000 }));
+    await assertSucceeds(record('alice', 'refund'));
+    await assertFails(forge('alice', 'refund'));
+    await assertFails(forge('alice', 'release'));
+  });
+
+  test('nothing is held or refunded for a delivery cancelled before the hold', async () => {
+    await accept('bob');
+    await unruled((fs) => updateDoc(doc(fs, 'deliveries/deal1'), { status: 'cancelled' }));
+
+    await assertFails(forge('alice', 'hold'));
+    await assertFails(forge('alice', 'refund'));
+  });
+
+  test('only support can decide a dispute for the sender, and then the traveller is not paid', async () => {
+    await accept('bob');
+    await record('alice', 'hold');
+    await reportDispute('alice');
+
+    // FirestoreWalletDataSource.refundEscrow on the admin's device.
+    const decide = (fs) => updateDoc(doc(fs, 'deliveries/deal1'), { escrowRefunded: true });
+    await assertFails(decide(db('alice')));
+    await assertFails(decide(db('bob')));
+    await assertFails(forge('alice', 'refund'));
+    await assertSucceeds(decide(admin()));
+    await assertSucceeds(markDeliveredAsAdmin());
+
+    // Delivered on paper, but refunded: no payout and no release.
+    await assertFails(forge('bob', 'payout'));
+    await assertFails(forge('alice', 'release'));
+    await assertSucceeds(record('alice', 'refund'));
+    await assertFails(forge('alice', 'release'));
+  });
+
+  test('a delivery cannot be created already refunded', async () => {
+    await assertFails(
+      accept('bob', { tamper: (writes) => ({ ...writes, delivery: { ...writes.delivery, escrowRefunded: true } }) }),
+    );
+  });
+});
+
+describe('reviews', () => {
+  const NAMES = { alice: 'Alice', bob: 'Bob', carol: 'Carol' };
+
+  /** The review SubmitReviewDialog builds and FirestoreReviewDataSource stores. */
+  function reviewDoc(uid, target, { id, change = {} } = {}) {
+    const reviewId = id ?? `deal1_${uid}`;
+    return [
+      doc(db(uid), 'reviews', reviewId),
+      {
+        id: reviewId,
+        deliveryId: 'deal1',
+        reviewerId: uid,
+        reviewerName: NAMES[uid],
+        targetUserId: target,
+        targetUserName: NAMES[target],
+        rating: 5,
+        comment: 'Careful and on time.',
+        createdAt: now(),
+        ...change,
+      },
+    ];
+  }
+
+  /** FirestoreReviewDataSource.createReview: one review per person and delivery. */
+  function postReview(uid, target, options) {
+    const [ref, data] = reviewDoc(uid, target, options);
+    return runTransaction(ref.firestore, async (tx) => {
+      if ((await tx.get(ref)).exists()) throw new Error('already reviewed');
+      tx.set(ref, data);
+    });
+  }
+
+  const forgeReview = (uid, target, options) => setDoc(...reviewDoc(uid, target, options));
+
+  beforeEach(async () => {
+    await seedMarket();
+    await accept('bob');
+  });
+
+  test('nobody is reviewed before the delivery is delivered', async () => {
+    await assertFails(forgeReview('alice', 'bob'));
+    await openAsSender('alice', '4821');
+    await confirmPickup('bob');
+    await assertFails(forgeReview('alice', 'bob'));
+    await assertFails(forgeReview('bob', 'alice'));
+    // Nor for a delivery that does not exist.
+    await assertFails(
+      forgeReview('alice', 'bob', { id: 'nothing_alice', change: { deliveryId: 'nothing' } }),
+    );
+  });
+
+  test('the sender and the traveller review each other, and only each other', async () => {
+    await deliver();
+
+    // Carol took no part in it.
+    await assertFails(forgeReview('carol', 'bob'));
+    await assertFails(forgeReview('carol', 'alice'));
+    // Not yourself, not a stranger, not in the other person's name.
+    await assertFails(forgeReview('alice', 'alice'));
+    await assertFails(forgeReview('alice', 'carol'));
+    await assertFails(forgeReview('alice', 'bob', { id: 'deal1_bob', change: { reviewerId: 'bob' } }));
+    await assertFails(forgeReview('alice', 'bob', { change: { reviewerId: 'bob' } }));
+    await assertFails(forgeReview('alice', 'bob', { change: { reviewerName: 'CorridorShare Support' } }));
+    await assertFails(forgeReview('alice', 'bob', { change: { targetUserName: 'Someone else' } }));
+    // One to five whole stars, and a comment of a sane size.
+    for (const rating of [0, 6, -1, 4.5, '5', null]) {
+      await assertFails(forgeReview('alice', 'bob', { change: { rating } }));
+    }
+    await assertFails(forgeReview('alice', 'bob', { change: { comment: '' } }));
+    await assertFails(forgeReview('alice', 'bob', { change: { comment: 'x'.repeat(1001) } }));
+    await assertFails(forgeReview('alice', 'bob', { change: { comment: 5 } }));
+    await assertFails(forgeReview('alice', 'bob', { change: { verified: true } }));
+    // A time the app could not read back would break Bob's profile.
+    await assertFails(forgeReview('alice', 'bob', { change: { createdAt: 'yesterday' } }));
+    await assertFails(forgeReview('alice', 'bob', { change: { createdAt: 1700000000000 } }));
+    // Only under the one id a person has for a delivery.
+    await assertFails(forgeReview('alice', 'bob', { id: 'rev_1700000000000' }));
+    await assertFails(forgeReview('alice', 'bob', { id: 'deal1_alice_2' }));
+    await assertFails(forgeReview('alice', 'bob', { id: 'deal2_alice' }));
+
+    await assertSucceeds(postReview('alice', 'bob', { change: { rating: 4, comment: 'x'.repeat(1000) } }));
+    await assertSucceeds(postReview('bob', 'alice', { change: { rating: 1 } }));
+    assert.equal((await stored('reviews/deal1_alice')).rating, 4);
+  });
+
+  test('a review is posted once and its author cannot change or remove it', async () => {
+    await deliver();
+    await postReview('alice', 'bob', { change: { rating: 2 } });
+    const [ref] = reviewDoc('alice', 'bob');
+
+    await assert.rejects(postReview('alice', 'bob'), /already reviewed/);
+    await assertFails(forgeReview('alice', 'bob'));
+    await assertFails(updateDoc(ref, { rating: 5 }));
+    await assertFails(deleteDoc(ref));
+    // The person reviewed cannot touch it either.
+    await assertFails(updateDoc(doc(db('bob'), ref.path), { rating: 5 }));
+    await assertFails(deleteDoc(doc(db('bob'), ref.path)));
+    assert.equal((await stored(ref.path)).rating, 2);
+    await assertSucceeds(deleteDoc(doc(admin(), ref.path)));
+  });
+
+  test('signed-in users can read the reviews of a user', async () => {
+    await deliver();
+    await postReview('alice', 'bob');
+
+    // FirestoreReviewDataSource.getReviewsForUser
+    const received = await assertSucceeds(
+      getDocs(query(collection(db('carol'), 'reviews'), where('targetUserId', '==', 'bob'))),
+    );
+    assert.equal(received.size, 1);
+    await assertFails(
+      getDocs(query(collection(env.unauthenticatedContext().firestore(), 'reviews'), where('targetUserId', '==', 'bob'))),
+    );
+  });
+});

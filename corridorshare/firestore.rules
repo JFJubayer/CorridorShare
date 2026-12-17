@@ -2,7 +2,7 @@ rules_version = '2';
 
 // CorridorShare Firestore Security Rules
 // Enforces least-privilege access, participant-only boundary isolation,
-// and server-authoritative wallet/deal lockdown.
+// an append-only demo-credit ledger and server-authoritative deal lockdown.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -33,6 +33,14 @@ service cloud.firestore {
         || authIsVerified();
     }
 
+    // A time as the app writes it (DateTime.toIso8601String) and must be
+    // able to read it back: one that does not parse would break the screen
+    // of whoever the document is shown to.
+    function isIsoTime(value) {
+      return value is string
+        && value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,9})?Z?$');
+    }
+
     function trustFlagsUnchanged() {
       return request.resource.data.get('verified', false) == resource.data.get('verified', false)
         && request.resource.data.get('isPhoneVerified', false) == resource.data.get('isPhoneVerified', false);
@@ -57,15 +65,119 @@ service cloud.firestore {
         && (trustFlagsUnchanged() || trustFlagsAreProven(request.resource.data)));
       allow delete: if isAdmin();
 
-      // Wallet is strictly server-authoritative (Cloud Functions only)
-      match /wallet/{document=**} {
-        allow read: if isOwner(userId) || isAdmin();
-        allow write: if false;
-      }
-
+      // --- Demo wallet ---
+      // Play money: topping up is free. There is no stored balance, only
+      // this ledger, which its owner appends to and nobody can change. The
+      // balance is the sum of the entries, so the rules cannot check that a
+      // hold or a withdrawal is covered: that is left to the app.
+      //
+      // What the rules do guarantee is that escrow and earnings match a
+      // real delivery. An entry that belongs to a delivery has an id made
+      // from the delivery's id, so it exists once, and is for the agreed
+      // price, in the ledger of the right person, in the right state of the
+      // delivery:
+      //   hold_<id>     sender     escrowHold     agreed and not refunded
+      //   release_<id>  sender     escrowRelease  delivered, and held
+      //   payout_<id>   traveller  escrowRelease  delivered
+      //   refund_<id>   sender     refund         refunded, and held
+      // "Refunded" is a cancelled delivery, or one whose dispute support
+      // closed in the sender's favour by setting escrowRefunded on it, which
+      // the deliveries rules let only an admin do. Amounts are positive; the
+      // prefix of the id says which way an entry counts.
+      //
+      // A payout does not wait for the sender's hold: a deal can be agreed
+      // without credit, and its traveller is paid for delivering all the same.
       match /wallet_transactions/{txId} {
+        function entry() {
+          return request.resource.data;
+        }
+
+        function delivery() {
+          return get(/databases/$(database)/documents/deliveries/$(entry().referenceId)).data;
+        }
+
+        function isRefunded(data) {
+          return data.status == 'cancelled'
+            || data.get('escrowRefunded', false) == true;
+        }
+
+        function isPaidOut(data) {
+          return data.status == 'delivered' && !isRefunded(data);
+        }
+
+        // Whether this ledger has the given entry for the same delivery.
+        function has(prefix) {
+          return exists(/databases/$(database)/documents/users/$(userId)/wallet_transactions/$(prefix + entry().referenceId));
+        }
+
+        function isWellFormed() {
+          return entry().keys().hasOnly(['id', 'userId', 'type', 'amount', 'referenceId', 'description', 'createdAt'])
+            && entry().id == txId
+            && entry().userId == userId
+            && entry().amount is number
+            && entry().amount > 0
+            && entry().amount <= 1000000000
+            && entry().description is string
+            && entry().description.size() <= 200
+            && isIsoTime(entry().createdAt);
+        }
+
+        function isForDelivery(prefix, type) {
+          return entry().referenceId is string
+            && txId == prefix + entry().referenceId
+            && entry().type == type
+            && entry().amount == delivery().agreedPrice;
+        }
+
+        // Free demo credit, up to ৳50,000 at a time.
+        function isTopUp() {
+          return txId.matches('^topup_[A-Za-z0-9]{1,40}$')
+            && entry().type == 'topUp'
+            && !('referenceId' in entry())
+            && entry().amount <= 50000;
+        }
+
+        // A simulated payout. The app records it with the type "refund".
+        function isWithdrawal() {
+          return txId.matches('^withdraw_[A-Za-z0-9]{1,40}$')
+            && entry().type == 'refund'
+            && !('referenceId' in entry());
+        }
+
+        function isHold() {
+          return isForDelivery('hold_', 'escrowHold')
+            && delivery().senderId == userId
+            && delivery().status in ['matched', 'inTransit', 'disputed', 'delivered']
+            && !isRefunded(delivery());
+        }
+
+        function isRelease() {
+          return isForDelivery('release_', 'escrowRelease')
+            && delivery().senderId == userId
+            && isPaidOut(delivery())
+            && has('hold_')
+            && !has('refund_');
+        }
+
+        function isPayout() {
+          return isForDelivery('payout_', 'escrowRelease')
+            && delivery().travellerId == userId
+            && isPaidOut(delivery());
+        }
+
+        function isRefund() {
+          return isForDelivery('refund_', 'refund')
+            && delivery().senderId == userId
+            && isRefunded(delivery())
+            && has('hold_')
+            && !has('release_');
+        }
+
         allow read: if isOwner(userId) || isAdmin();
-        allow write: if false;
+        allow create: if isOwner(userId)
+          && isWellFormed()
+          && (isTopUp() || isWithdrawal() || isHold() || isRelease() || isPayout() || isRefund());
+        allow update, delete: if false;
       }
     }
 
@@ -437,12 +549,45 @@ service cloud.firestore {
     }
 
     // --- Peer Ratings & Reviews ---
+    // reviews/{deliveryId}_{reviewerId}: the sender and the traveller of a
+    // delivered delivery may each review the other, once, under the names
+    // the delivery has for them. A review is never edited by its author.
     match /reviews/{reviewId} {
+      function review() {
+        return request.resource.data;
+      }
+
+      function isByOnePartyAboutTheOther() {
+        let delivery = get(/databases/$(database)/documents/deliveries/$(review().deliveryId)).data;
+        let isSender = delivery.senderId == request.auth.uid;
+        let senderName = delivery.get('senderName', '');
+        let travellerName = delivery.get('travellerName', '');
+        return delivery.status == 'delivered'
+          && (isSender || delivery.travellerId == request.auth.uid)
+          && review().targetUserId == (isSender ? delivery.travellerId : delivery.senderId)
+          && review().reviewerName == (isSender ? senderName : travellerName)
+          && review().targetUserName == (isSender ? travellerName : senderName);
+      }
+
       allow read: if isSignedIn();
       allow create: if isSignedIn()
-        && request.resource.data.reviewerId == request.auth.uid
-        && request.resource.data.rating >= 1
-        && request.resource.data.rating <= 5;
+        && review().keys().hasOnly([
+          'id', 'deliveryId', 'reviewerId', 'reviewerName', 'targetUserId',
+          'targetUserName', 'rating', 'comment', 'createdAt'
+        ])
+        && review().deliveryId is string
+        && reviewId == review().deliveryId + '_' + request.auth.uid
+        && review().id == reviewId
+        && review().reviewerId == request.auth.uid
+        && review().targetUserId != request.auth.uid
+        && review().rating is int
+        && review().rating >= 1
+        && review().rating <= 5
+        && review().comment is string
+        && review().comment.size() > 0
+        && review().comment.size() <= 1000
+        && isIsoTime(review().createdAt)
+        && isByOnePartyAboutTheOther();
       allow update, delete: if isAdmin();
     }
 
