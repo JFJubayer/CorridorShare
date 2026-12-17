@@ -112,6 +112,9 @@ class RestOfferDataSource implements OfferDataSource {
   }
 
   @override
+  bool get settlesAgreementAtomically => false;
+
+  @override
   Future<OfferDto> createOffer(OfferDto offer) async {
     final docId = offer.id.isNotEmpty
         ? offer.id

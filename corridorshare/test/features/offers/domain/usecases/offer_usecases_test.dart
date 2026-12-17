@@ -1,6 +1,7 @@
 import 'package:corridorshare/core/utils/result.dart';
 import 'package:corridorshare/features/delivery/data/datasources/in_memory_delivery_datasource.dart';
 import 'package:corridorshare/features/delivery/data/repositories/delivery_repository_impl.dart';
+import 'package:corridorshare/features/offers/data/datasources/firestore_offer_datasource.dart';
 import 'package:corridorshare/features/offers/data/datasources/in_memory_offer_datasource.dart';
 import 'package:corridorshare/features/offers/data/repositories/offer_repository_impl.dart';
 import 'package:corridorshare/features/offers/domain/entities/offer.dart';
@@ -21,6 +22,8 @@ import 'package:corridorshare/features/wallet/data/datasources/in_memory_wallet_
 import 'package:corridorshare/features/wallet/data/repositories/wallet_repository_impl.dart';
 import 'package:corridorshare/features/wallet/domain/usecases/wallet_usecases.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../../../support/transactional_fake_firestore.dart';
 
 void main() {
   late InMemoryOfferDataSource offerDataSource;
@@ -244,6 +247,115 @@ void main() {
       // Now and only now is the parcel matched
       final p3 = (await parcelRepository.getParcelById('parcel-1')).getOrThrow();
       expect(p3.status, ParcelStatus.matched);
+    });
+  });
+
+  group('AcceptOffer on a repository that settles the agreement atomically',
+      () {
+    test('leaves parcel, trip and delivery to the repository, keeps escrow',
+        () async {
+      final firestore = TransactionalFakeFirestore();
+      await firestore.doc('parcels/parcel-1').set(<String, dynamic>{
+        'senderId': 'sender-1',
+        'weightKg': 0.5,
+        'status': 'open',
+      });
+      await firestore.doc('trips/trip-1').set(<String, dynamic>{
+        'travellerId': 'traveller-1',
+        'capacityKg': 1.0,
+        'bookedKg': 0.5,
+        'status': 'open',
+      });
+      String uid = 'sender-1';
+      final repository = OfferRepositoryImpl(
+        FirestoreOfferDataSource(
+          firestore: firestore,
+          currentUserId: () => uid,
+        ),
+      );
+      final accept = AcceptOffer(
+        repository,
+        parcelRepository,
+        tripRepository: tripRepository,
+        holdEscrow: holdEscrow,
+        deliveryRepository: deliveryRepository,
+      );
+      final created = (await repository.createOffer(
+        buildSampleOffer(senderId: 'sender-1', travellerId: 'traveller-1'),
+      ))
+          .getOrThrow();
+
+      uid = 'traveller-1';
+      final accepted = (await accept(created.id)).getOrThrow();
+
+      expect(accepted.status, OfferStatus.accepted);
+      // Settled once, by the repository...
+      expect(
+        (await firestore.doc('parcels/parcel-1').get()).data()!['status'],
+        'matched',
+      );
+      expect(
+        (await firestore.doc('trips/trip-1').get()).data()!['bookedKg'],
+        1.0,
+      );
+      expect((await firestore.doc('deliveries/${created.id}').get()).exists,
+          isTrue);
+      // ...and not a second time through the other repositories.
+      expect(
+        (await parcelRepository.getParcelById('parcel-1')).getOrThrow().status,
+        ParcelStatus.open,
+      );
+      expect(
+        (await tripRepository.getTripById('trip-1')).getOrThrow().bookedKg,
+        0.5,
+      );
+      expect((await deliveryRepository.getDeliveryById(created.id)).isOk,
+          isFalse);
+      // The wallet step is not part of the settlement.
+      expect(
+        (await walletRepository.getWallet('sender-1'))
+            .getOrThrow()
+            .escrowBalance,
+        accepted.price,
+      );
+    });
+
+    test('an agreement the repository refuses reaches nothing else', () async {
+      final firestore = TransactionalFakeFirestore();
+      String uid = 'sender-1';
+      final repository = OfferRepositoryImpl(
+        FirestoreOfferDataSource(
+          firestore: firestore,
+          currentUserId: () => uid,
+        ),
+      );
+      final accept = AcceptOffer(
+        repository,
+        parcelRepository,
+        tripRepository: tripRepository,
+        holdEscrow: holdEscrow,
+        deliveryRepository: deliveryRepository,
+      );
+      final created = (await repository.createOffer(
+        buildSampleOffer(senderId: 'sender-1', travellerId: 'traveller-1'),
+      ))
+          .getOrThrow();
+
+      // The parcel was withdrawn in the meantime.
+      uid = 'traveller-1';
+      final result = await accept(created.id);
+
+      expect(result, isA<Err>());
+      expect(
+        (await walletRepository.getWallet('sender-1'))
+            .getOrThrow()
+            .escrowBalance,
+        0.0,
+      );
+      expect(
+        (await parcelRepository.getParcelById('parcel-1')).getOrThrow().status,
+        ParcelStatus.open,
+      );
     });
   });
 

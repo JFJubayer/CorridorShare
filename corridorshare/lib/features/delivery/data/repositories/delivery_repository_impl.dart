@@ -11,6 +11,12 @@ class DeliveryRepositoryImpl implements DeliveryRepository {
   final DeliveryDataSource _dataSource;
 
   @override
+  bool get keepsParcelInStep => _dataSource.keepsParcelInStep;
+
+  @override
+  bool get checksPinRemotely => _dataSource.checksPinRemotely;
+
+  @override
   Future<Result<Delivery>> getDeliveryById(String id) async {
     try {
       final dto = await _dataSource.getDeliveryById(id);

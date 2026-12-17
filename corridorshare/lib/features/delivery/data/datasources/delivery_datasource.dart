@@ -1,6 +1,16 @@
 import 'package:corridorshare/features/delivery/data/models/delivery_dto.dart';
 
 abstract class DeliveryDataSource {
+  /// Whether pickup, hand-over and dispute also move the parcel to the same
+  /// status, in the same atomic write. Callers must then not update the
+  /// parcel themselves.
+  bool get keepsParcelInStep;
+
+  /// Whether the hand-over PIN is issued and checked by the backend and kept
+  /// secret from the traveller. Callers must then neither make up a PIN nor
+  /// compare one: [verifyDelivery] reports a wrong PIN itself.
+  bool get checksPinRemotely;
+
   Future<DeliveryDto> getDeliveryById(String id);
 
   Future<DeliveryDto> getDeliveryByParcelId(String parcelId);

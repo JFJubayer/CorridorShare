@@ -142,6 +142,12 @@ class RestDeliveryDataSource implements DeliveryDataSource {
   }
 
   @override
+  bool get keepsParcelInStep => false;
+
+  @override
+  bool get checksPinRemotely => false;
+
+  @override
   Future<DeliveryDto> getDeliveryById(String id) async {
     if (_deliveries.containsKey(id)) {
       return _deliveries[id]!;

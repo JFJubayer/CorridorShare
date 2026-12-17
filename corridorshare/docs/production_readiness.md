@@ -12,7 +12,9 @@ command was run and its result observed.
 | Build from a fresh clone | Works | `flutter analyze`: no issues. `flutter test`: 293 pass, with only the placeholder `.env` |
 | Chat (send, receive, list, unread, hide) | Real-time on Firestore | 19 data-source tests; 12 security-rule tests on the Firestore emulator; the same write and read sequence succeeded against the live project using two test accounts |
 | Offers (propose, counter, accept, reject) | Server-backed, transactional | 8 data-source tests |
-| Chat and profile security rules | Written and tested, **not deployed** | `rules-test/` on the emulator |
+| Agreement (offer, parcel, trip and delivery change in one transaction) | Atomic, enforced by the security rules | 14 data-source tests; 8 security-rule tests on the emulator. Not run against the live project |
+| Pickup, hand-over PIN (secret from the traveller, 5 attempts), disputes | Enforced by the security rules | 16 data-source tests; 15 security-rule tests on the emulator. Not run against the live project |
+| Security rules (chat, profiles, offers, parcels, trips, deliveries) | Written and tested, **not deployed** | `rules-test/` on the emulator: 35 pass |
 | Android debug build | Works | `flutter build apk --debug` produced an APK (before the signing change below) |
 | Android release signing | Configured | `gradlew :app:signingReport`: release uses `key.properties` when present, the debug key otherwise |
 | Android release build | **Not verified** | The build exhausted the memory of the 7 GB development laptop and was abandoned. Build it on CI or a larger machine |
@@ -39,6 +41,16 @@ After deploying:
 
 - Conversations created before this branch have no `participants` field and
   become unreadable. They hold demo data only.
+- An offer can no longer be accepted in the other person's name. The chat
+  banner still offers "accept" to the person who has already accepted; that
+  tap is now refused with a message instead of closing the deal alone.
+- Deliveries agreed before this branch keep working, with limits: the PIN
+  stored inside them is ignored (the sender gets a new one on opening the
+  delivery), and their parcel was never linked to the delivery, so its status
+  does not follow the traveller's steps.
+- The Linux desktop development build (REST data sources) and any older
+  build of the app can no longer create or complete a delivery on the live
+  project: the rules refuse their writes.
 - One leftover document from the live check can be deleted from the Firebase
   console: `conversations/direct_…/messages/check_…`, text
   "[automated check] please ignore", sent by `test@example.com`.
@@ -79,11 +91,15 @@ as public: change them on the live project or delete the accounts.
 
 These are real limitations of the current app, in rough order of impact.
 
-1. **Money and deal state are not enforced by a server.** The Cloud Functions
-   (`acceptOffer`, `payToEscrow`, OTP verification, cancellation) exist but are
-   not deployed and the app never calls them. Deploying them needs the Blaze
-   plan. Until then, escrow, OTP attempts and deal transitions are decided on
-   the user's own phone.
+1. **Money is not enforced by a server.** The Cloud Functions (`acceptOffer`,
+   `payToEscrow`, OTP verification, cancellation) exist but are not deployed
+   and the app never calls them. Deploying them needs the Blaze plan. Until
+   then escrow is decided on the user's own phone. Agreement, pickup and the
+   hand-over PIN are enforced by `firestore.rules` instead, with these limits:
+   the owner of a parcel or trip can still edit it freely (re-open a matched
+   parcel, change booked capacity), a delivery cannot be cancelled by its
+   participants, and only an admin (see step 2) can close a dispute or unlock
+   a delivery after five wrong PINs.
 2. **Wallet, reviews and the admin dashboard are in-memory.** Balances, ratings
    and KPIs reset when the app restarts and are not shared between users. The
    wallet is demo money.

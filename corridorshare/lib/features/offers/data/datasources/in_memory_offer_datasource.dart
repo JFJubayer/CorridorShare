@@ -168,6 +168,9 @@ class InMemoryOfferDataSource implements OfferDataSource {
   }
 
   @override
+  bool get settlesAgreementAtomically => false;
+
+  @override
   Future<OfferDto> createOffer(OfferDto offer) async {
     final isSender = offer.senderId == offer.lastCounterBy;
     final item = offer.copyWith(

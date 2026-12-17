@@ -39,7 +39,11 @@ class VerifyDelivery {
           );
         }
 
-        if (delivery.verificationPin != cleanPin) {
+        // A repository that checks the PIN remotely keeps it secret from the
+        // traveller: there is nothing to compare here, and the repository
+        // reports a wrong PIN itself.
+        if (!_deliveryRepository.checksPinRemotely &&
+            delivery.verificationPin != cleanPin) {
           return const Err<Delivery>(
             ValidationFailure('Incorrect verification PIN. Please verify code with recipient.'),
           );
@@ -53,11 +57,13 @@ class VerifyDelivery {
 
         return updateRes.fold(
           (completedDelivery) async {
-            // Transition underlying parcel to delivered
-            await _parcelRepository.updateParcelStatus(
-              id: completedDelivery.parcelId,
-              status: ParcelStatus.delivered,
-            );
+            if (!_deliveryRepository.keepsParcelInStep) {
+              // Transition underlying parcel to delivered
+              await _parcelRepository.updateParcelStatus(
+                id: completedDelivery.parcelId,
+                status: ParcelStatus.delivered,
+              );
+            }
 
             // Release escrow from sender to traveller
             if (_releaseEscrow != null &&

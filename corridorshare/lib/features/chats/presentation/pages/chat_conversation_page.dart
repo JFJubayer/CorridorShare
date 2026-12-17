@@ -531,10 +531,10 @@ class _ChatConversationPageState extends ConsumerState<ChatConversationPage> {
                 onAccept: () async {
                   String? acceptedBy;
                   final currentUid = _currentUserId;
-                  if (currentUid == offer.senderId) {
-                    acceptedBy = offer.senderAccepted ? offer.travellerId : offer.senderId;
-                  } else if (currentUid == offer.travellerId) {
-                    acceptedBy = offer.travellerAccepted ? offer.senderId : offer.travellerId;
+                  if (currentUid == offer.senderId ||
+                      currentUid == offer.travellerId) {
+                    // Each person can only accept for themselves.
+                    acceptedBy = currentUid;
                   } else {
                     if (offer.senderAccepted && !offer.travellerAccepted) {
                       acceptedBy = offer.travellerId;
@@ -744,6 +744,18 @@ class _OfferHeaderBanner extends StatelessWidget {
   final VoidCallback onReject;
   final VoidCallback onCounter;
   final AppLocalizations l10n;
+
+  /// Whether the signed-in user has already accepted the current price.
+  bool get _hasAccepted =>
+      (currentUserId == offer.senderId && offer.senderAccepted == true) ||
+      (currentUserId == offer.travellerId && offer.travellerAccepted == true);
+
+  String get _counterpartFirstName {
+    final String name = currentUserId == offer.senderId
+        ? offer.travellerName as String
+        : offer.senderName as String;
+    return name.trim().split(' ').first;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -966,12 +978,19 @@ class _OfferHeaderBanner extends StatelessWidget {
                 Expanded(
                   child: FilledButton.icon(
                     key: const Key('acceptOfferButton'),
-                    onPressed: onAccept,
-                    icon: const Icon(Icons.check, size: 16),
+                    onPressed: _hasAccepted ? null : onAccept,
+                    icon: Icon(
+                      _hasAccepted ? Icons.hourglass_top : Icons.check,
+                      size: 16,
+                    ),
                     label: Text(
-                      offer.senderAccepted && !offer.travellerAccepted
-                          ? 'Confirm Deal'
-                          : l10n.acceptOffer,
+                      _hasAccepted
+                          ? 'Waiting for $_counterpartFirstName'
+                          : (offer.senderAccepted || offer.travellerAccepted
+                              ? 'Confirm Deal'
+                              : l10n.acceptOffer),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.darkCharcoal,

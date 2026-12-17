@@ -40,11 +40,13 @@ class ConfirmPickup {
 
         return updateRes.fold(
           (updatedDelivery) async {
-            // Transition underlying parcel to inTransit
-            await _parcelRepository.updateParcelStatus(
-              id: updatedDelivery.parcelId,
-              status: ParcelStatus.inTransit,
-            );
+            if (!_deliveryRepository.keepsParcelInStep) {
+              // Transition underlying parcel to inTransit
+              await _parcelRepository.updateParcelStatus(
+                id: updatedDelivery.parcelId,
+                status: ParcelStatus.inTransit,
+              );
+            }
             return Ok<Delivery>(updatedDelivery);
           },
           (failure) => Err<Delivery>(failure),

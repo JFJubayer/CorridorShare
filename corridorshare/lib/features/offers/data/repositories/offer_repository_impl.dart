@@ -11,6 +11,10 @@ class OfferRepositoryImpl implements OfferRepository {
   final OfferDataSource _dataSource;
 
   @override
+  bool get settlesAgreementAtomically =>
+      _dataSource.settlesAgreementAtomically;
+
+  @override
   Future<Result<Offer>> createOffer(Offer offer) async {
     try {
       final dto = OfferDto.fromDomain(offer);

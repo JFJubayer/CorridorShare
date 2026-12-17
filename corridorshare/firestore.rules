@@ -69,14 +69,56 @@ service cloud.firestore {
       }
     }
 
+    // --- Agreements ---
+    // There is no server code. An agreement is one client transaction that
+    // accepts the offer, matches the parcel, reserves the trip's capacity and
+    // creates the delivery, and these rules are what makes each of those
+    // writes legitimate: every cross-party write below is tied, with
+    // getAfter(), to the offer being accepted in the same commit.
+
+    // True only in the commit in which the offer becomes accepted. An offer
+    // that was accepted earlier cannot be used again to match another parcel
+    // or to book the trip a second time.
+    function isBeingAccepted(offerId) {
+      return get(/databases/$(database)/documents/offers/$(offerId)).data.status != 'accepted'
+        && getAfter(/databases/$(database)/documents/offers/$(offerId)).data.status == 'accepted';
+    }
+
     // --- Trips ---
     // Requires authenticated traveller and valid capacity
     match /trips/{tripId} {
+      // The sender, completing an agreement, reserves the parcel's weight on
+      // the traveller's trip: nothing else changes, the weight added is that
+      // of the sender's own parcel, and the trip cannot be overbooked.
+      // 0.001 kg is the slack the app allows for sums of fractions.
+      function isReservedByAgreement() {
+        let offerId = request.resource.data.lastBookedOfferId;
+        let offer = getAfter(/databases/$(database)/documents/offers/$(offerId)).data;
+        let parcel = get(/databases/$(database)/documents/parcels/$(offer.parcelId)).data;
+        let weight = parcel.weightKg;
+        let booked = request.resource.data.bookedKg;
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bookedKg', 'status', 'lastBookedOfferId'])
+          && resource.data.status == 'open'
+          && isBeingAccepted(offerId)
+          && offer.tripId == tripId
+          && offer.travellerId == resource.data.travellerId
+          && offer.senderId == request.auth.uid
+          && parcel.senderId == request.auth.uid
+          && weight > 0
+          && booked == resource.data.get('bookedKg', 0) + weight
+          && booked <= resource.data.capacityKg + 0.001
+          && request.resource.data.status == (booked >= resource.data.capacityKg - 0.001 ? 'full' : 'open');
+      }
+
       allow read: if isSignedIn();
       allow create: if isSignedIn()
         && request.resource.data.travellerId == request.auth.uid
         && request.resource.data.capacityKg > 0;
-      allow update: if isSignedIn() && (resource.data.travellerId == request.auth.uid || isAdmin());
+      allow update: if isSignedIn() && (
+        resource.data.travellerId == request.auth.uid
+        || isAdmin()
+        || isReservedByAgreement()
+      );
       allow delete: if isSignedIn()
         && resource.data.travellerId == request.auth.uid
         && resource.data.status == 'open';
@@ -85,6 +127,38 @@ service cloud.firestore {
     // --- Parcels ---
     // Requires verified sender phone, declared no prohibited items, receiver contact info
     match /parcels/{parcelId} {
+      // The traveller, completing an agreement, takes the sender's open
+      // parcel out of the feed and links it to the offer and the trip.
+      function isMatchedByAgreement() {
+        let offerId = request.resource.data.offerId;
+        let offer = getAfter(/databases/$(database)/documents/offers/$(offerId)).data;
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'offerId', 'tripId'])
+          && resource.data.status == 'open'
+          && request.resource.data.status == 'matched'
+          && isBeingAccepted(offerId)
+          && offer.parcelId == parcelId
+          && offer.tripId == request.resource.data.tripId
+          && offer.senderId == resource.data.senderId
+          && offer.travellerId == request.auth.uid;
+      }
+
+      // The traveller carrying the parcel moves it one step at a time, and
+      // only to the status its delivery has once this commit is applied, so
+      // the parcel can never be ahead of the delivery (which has the PIN
+      // check). Parcels matched before agreements were linked have no
+      // offerId and cannot be moved this way.
+      function isFollowingItsDelivery() {
+        let delivery = getAfter(/databases/$(database)/documents/deliveries/$(resource.data.offerId)).data;
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && delivery.travellerId == request.auth.uid
+          && delivery.parcelId == parcelId
+          && request.resource.data.status == delivery.status
+          && (
+            (resource.data.status == 'matched' && request.resource.data.status in ['inTransit', 'disputed'])
+            || (resource.data.status == 'inTransit' && request.resource.data.status in ['delivered', 'disputed'])
+          );
+      }
+
       allow read: if isSignedIn();
       allow create: if isSignedIn()
         && request.resource.data.senderId == request.auth.uid
@@ -93,15 +167,42 @@ service cloud.firestore {
         && (request.resource.data.hasProhibitedItemsDeclaration == true || request.resource.data.isDeclaredNoProhibited == true)
         && request.resource.data.receiverName != null
         && request.resource.data.receiverPhone != null;
-      allow update: if isSignedIn() && (resource.data.senderId == request.auth.uid || isAdmin());
+      allow update: if isSignedIn() && (
+        resource.data.senderId == request.auth.uid
+        || isAdmin()
+        || isMatchedByAgreement()
+        || isFollowingItsDelivery()
+      );
       allow delete: if isSignedIn()
         && resource.data.senderId == request.auth.uid
         && resource.data.status == 'open';
     }
 
     // --- Offers ---
-    // Read & write strictly restricted to participants; no self-dealing
+    // Read & write strictly restricted to participants; no self-dealing.
+    // "accepted" is what every agreement rule trusts, so it has to mean that
+    // both people agreed to this price and these terms: nobody can accept in
+    // the other person's name, and an agreed offer is final.
     match /offers/{offerId} {
+      function isOpen(data) {
+        return data.status in ['proposed', 'pendingSender', 'pendingTraveller'];
+      }
+
+      function isSameDeal() {
+        return request.resource.data.price == resource.data.price
+          && request.resource.data.get('terms', null) == resource.data.get('terms', null);
+      }
+
+      // The other person's acceptance can be withdrawn by a counter-offer
+      // but never given, or carried over to a different price or terms.
+      function othersAcceptanceIsTheirs() {
+        return request.auth.uid == resource.data.senderId
+          ? (request.resource.data.get('travellerAccepted', false) == false
+            || (resource.data.get('travellerAccepted', false) == true && isSameDeal()))
+          : (request.resource.data.get('senderAccepted', false) == false
+            || (resource.data.get('senderAccepted', false) == true && isSameDeal()));
+      }
+
       allow read: if isSignedIn() && (
         resource.data.travellerId == request.auth.uid ||
         resource.data.senderId == request.auth.uid ||
@@ -111,12 +212,25 @@ service cloud.firestore {
         request.resource.data.travellerId == request.auth.uid ||
         request.resource.data.senderId == request.auth.uid
       ) && request.resource.data.senderId != request.resource.data.travellerId
-        && request.resource.data.price > 0;
-      allow update: if isSignedIn() && (
+        && request.resource.data.price > 0
+        && isOpen(request.resource.data)
+        && (request.auth.uid == request.resource.data.senderId
+          ? request.resource.data.get('travellerAccepted', false) == false
+          : request.resource.data.get('senderAccepted', false) == false);
+      allow update: if isAdmin() || (isSignedIn() && (
         resource.data.travellerId == request.auth.uid ||
-        resource.data.senderId == request.auth.uid ||
-        isAdmin()
-      );
+        resource.data.senderId == request.auth.uid
+      ) && isOpen(resource.data)
+        && request.resource.data.senderId == resource.data.senderId
+        && request.resource.data.travellerId == resource.data.travellerId
+        && request.resource.data.get('parcelId', '') == resource.data.get('parcelId', '')
+        && request.resource.data.get('tripId', '') == resource.data.get('tripId', '')
+        && request.resource.data.price > 0
+        && othersAcceptanceIsTheirs()
+        && (request.resource.data.status != 'accepted' || (
+          request.resource.data.get('senderAccepted', false) == true
+          && request.resource.data.get('travellerAccepted', false) == true
+        )));
       allow delete: if isAdmin();
     }
 
@@ -132,20 +246,125 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Legacy Deliveries support
+    // --- Deliveries ---
+    // deliveries/{offerId} tracks an agreed parcel from pickup to hand-over.
+    // It is created by the agreement and then only moves along legal steps,
+    // each made by the person it belongs to and changing only its own
+    // fields. The hand-over PIN is not in it: see /private/handover below.
     match /deliveries/{deliveryId} {
-      allow read: if isSignedIn() && (
-        resource.data.senderId == request.auth.uid ||
-        resource.data.travellerId == request.auth.uid ||
-        isAdmin()
-      );
-      allow create: if isSignedIn();
-      allow update: if isSignedIn() && (
-        resource.data.senderId == request.auth.uid ||
-        resource.data.travellerId == request.auth.uid ||
-        isAdmin()
-      );
+      function isParty() {
+        return request.auth.uid == resource.data.senderId
+          || request.auth.uid == resource.data.travellerId;
+      }
+
+      function isTraveller() {
+        return request.auth.uid == resource.data.travellerId;
+      }
+
+      function changesOnly(fields) {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+      }
+
+      // Created for an accepted offer by one of its two people, under the
+      // offer's id, repeating what was agreed, and in its initial state.
+      function isCreatedByAgreement() {
+        let offer = getAfter(/databases/$(database)/documents/offers/$(deliveryId)).data;
+        let delivery = request.resource.data;
+        return (request.auth.uid == offer.senderId || request.auth.uid == offer.travellerId)
+          && offer.status == 'accepted'
+          && delivery.senderId == offer.senderId
+          && delivery.travellerId == offer.travellerId
+          && delivery.parcelId == offer.parcelId
+          && delivery.tripId == offer.tripId
+          && delivery.agreedPrice == offer.price
+          && delivery.status == 'matched'
+          && delivery.get('isDisputed', false) == false
+          && delivery.get('pinAttempts', 0) == 0
+          && delivery.keys().hasOnly([
+            'id', 'parcelId', 'tripId', 'senderId', 'senderName', 'travellerId',
+            'travellerName', 'parcelTitle', 'fromDistrict', 'toDistrict',
+            'agreedPrice', 'status', 'isDisputed', 'pinAttempts', 'createdAt',
+            'updatedAt'
+          ]);
+      }
+
+      function isPickedUp() {
+        return isTraveller()
+          && resource.data.status == 'matched'
+          && request.resource.data.status == 'inTransit'
+          && changesOnly(['status', 'pickupPhotoUrl', 'pickupNotes', 'pickedUpAt', 'updatedAt'])
+          && request.resource.data.pickupPhotoUrl is string
+          && request.resource.data.pickupPhotoUrl.size() > 0;
+      }
+
+      // Hand-over, step 1: the traveller records the PIN the recipient gave
+      // and that uses up one of five attempts, right or wrong. enteredPin
+      // cannot change in any other way. It needs a PIN to exist, so that
+      // attempts are not spent before the sender has opened the delivery.
+      function isPinAttempt() {
+        return isTraveller()
+          && resource.data.status == 'inTransit'
+          && changesOnly(['enteredPin', 'pinAttempts', 'pinEnteredAt', 'updatedAt'])
+          && request.resource.data.enteredPin is string
+          && request.resource.data.enteredPin.matches('^[0-9]{4}$')
+          && request.resource.data.pinAttempts == resource.data.get('pinAttempts', 0) + 1
+          && request.resource.data.pinAttempts <= 5
+          && request.resource.data.pinEnteredAt == request.time
+          && exists(/databases/$(database)/documents/deliveries/$(deliveryId)/private/handover);
+      }
+
+      // Hand-over, step 2: delivered, if the recorded PIN is the secret one.
+      // The PIN must have been recorded by an earlier commit: recorded and
+      // checked in one batch, a wrong guess would be rolled back uncounted.
+      function isHandedOver() {
+        return isTraveller()
+          && resource.data.status == 'inTransit'
+          && request.resource.data.status == 'delivered'
+          && changesOnly(['status', 'deliveredAt', 'updatedAt'])
+          && resource.data.pinEnteredAt < request.time
+          && resource.data.enteredPin == get(/databases/$(database)/documents/deliveries/$(deliveryId)/private/handover).data.pin;
+      }
+
+      function isDisputeReport() {
+        return isParty()
+          && resource.data.status in ['matched', 'inTransit']
+          && request.resource.data.status == 'disputed'
+          && changesOnly(['status', 'isDisputed', 'disputeReason', 'disputedBy', 'disputedAt', 'updatedAt'])
+          && request.resource.data.isDisputed == true
+          && request.resource.data.disputedBy == request.auth.uid
+          && request.resource.data.disputeReason is string
+          && request.resource.data.disputeReason.size() > 0;
+      }
+
+      // Reading a delivery that does not exist is allowed so the app can
+      // tell "not created yet" apart from "not yours".
+      allow get: if isSignedIn() && (resource == null || isParty() || isAdmin());
+      allow list: if isSignedIn() && (isParty() || isAdmin());
+      allow create: if isSignedIn() && isCreatedByAgreement();
+      allow update: if isAdmin() || (isSignedIn() && (
+        isPickedUp() || isPinAttempt() || isHandedOver() || isDisputeReport()
+      ));
       allow delete: if isAdmin();
+
+      // The hand-over PIN. Only the sender, who passes it on to the
+      // recipient, can read it; the traveller's guess is compared with it by
+      // isHandedOver() above. The sender's device creates it once and nobody
+      // can change it afterwards.
+      match /private/{document} {
+        function delivery() {
+          return get(/databases/$(database)/documents/deliveries/$(deliveryId)).data;
+        }
+
+        allow read: if isSignedIn()
+          && (delivery().senderId == request.auth.uid || isAdmin());
+        allow create: if isSignedIn()
+          && document == 'handover'
+          && delivery().senderId == request.auth.uid
+          && request.resource.data.keys().hasOnly(['pin', 'createdAt'])
+          && request.resource.data.pin is string
+          && request.resource.data.pin.matches('^[0-9]{4}$');
+        allow update, delete: if false;
+      }
     }
 
     // --- Chats & Messages ---

@@ -26,6 +26,7 @@ Widget _buildHarness({
   required String offerId,
   String? counterpartName,
   bool offline = false,
+  String userId = 'traveller-1',
 }) {
   final offerDs = InMemoryOfferDataSource(seed: true);
   final chatDs = offline
@@ -36,8 +37,8 @@ Widget _buildHarness({
       offerDataSourceProvider.overrideWithValue(offerDs),
       chatDataSourceProvider.overrideWithValue(chatDs),
       currentUserProvider.overrideWithValue(
-        const AuthUser(
-          id: 'traveller-1',
+        AuthUser(
+          id: userId,
           phone: '+8801700000000',
           name: 'Rafiqul Islam',
           verified: true,
@@ -168,6 +169,24 @@ void main() {
       findsOneWidget,
     );
     expect(find.byIcon(Icons.info_outline_rounded), findsOneWidget);
+  });
+
+  testWidgets('someone who already accepted waits instead of accepting again',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    // offer-1 was proposed (and so already accepted) by sender-1.
+    await tester.pumpWidget(
+      _buildHarness(offerId: 'offer-1', userId: 'sender-1'),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Waiting for Rafiqul'), findsOneWidget);
+    final accept = tester.widget<FilledButton>(
+      find.byKey(const Key('acceptOfferButton')),
+    );
+    expect(accept.onPressed, isNull);
   });
 
   testWidgets('a message that could not be sent is reported and kept',
