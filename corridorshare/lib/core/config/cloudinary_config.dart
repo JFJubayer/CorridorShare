@@ -15,8 +15,8 @@ class CloudinaryConfig {
     if (fromDefine.isNotEmpty) {
       return fromDefine;
     }
-    return dotenv.env['CLOUDINARY_CLOUD_NAME'] ??
-        dotenv.env['cloud_name'] ??
+    return _fromDotenv('CLOUDINARY_CLOUD_NAME') ??
+        _fromDotenv('cloud_name') ??
         '';
   }
 
@@ -25,11 +25,16 @@ class CloudinaryConfig {
     if (fromDefine.isNotEmpty) {
       return fromDefine;
     }
-    return dotenv.env['CLOUDINARY_UPLOAD_PRESET'] ??
-        dotenv.env['upload_preset'] ??
+    return _fromDotenv('CLOUDINARY_UPLOAD_PRESET') ??
+        _fromDotenv('upload_preset') ??
         defaultUploadPreset;
   }
 
   static bool get isConfigured =>
       cloudName.trim().isNotEmpty && uploadPreset.trim().isNotEmpty;
+
+  /// The bundled `.env` may be missing or unreadable, in which case nothing
+  /// was loaded from it and Cloudinary simply counts as not configured.
+  static String? _fromDotenv(String key) =>
+      dotenv.isInitialized ? dotenv.env[key] : null;
 }

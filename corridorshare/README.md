@@ -14,7 +14,8 @@ evaluate both during the CSE-3102 sprint.
 - freezed + json_serializable for models
 - Firebase: Auth (email/password, phone OTP), Firestore. Cloud Functions are
   written (`functions/`) but not deployed or called yet
-- Cloudinary for image storage (configured; no screen uploads yet)
+- Cloudinary for image storage (unsigned upload preset); `image_picker` for
+  the camera and photo library. Used by the pickup-proof photo so far
 - `flutter_localizations` + ARB (`en`, `bn`)
 
 ## Folder layout

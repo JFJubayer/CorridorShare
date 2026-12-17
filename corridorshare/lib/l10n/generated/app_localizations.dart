@@ -716,6 +716,96 @@ abstract class AppLocalizations {
   /// **'Confirm Pickup Handover'**
   String get confirmPickupAction;
 
+  /// No description provided for @pickupPhotoEmptyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Take a photo of the parcel as you receive it'**
+  String get pickupPhotoEmptyHint;
+
+  /// No description provided for @pickupPhotoRequiredHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a photo of the parcel to confirm pickup. It is your proof of what you received if there is a dispute.'**
+  String get pickupPhotoRequiredHint;
+
+  /// No description provided for @pickupPhotoUploading.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading photo…'**
+  String get pickupPhotoUploading;
+
+  /// No description provided for @pickupPhotoUploadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not upload the photo. Please try again.'**
+  String get pickupPhotoUploadFailed;
+
+  /// No description provided for @pickupConfirmFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not confirm pickup. Please try again.'**
+  String get pickupConfirmFailed;
+
+  /// No description provided for @photoTakeAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Take photo'**
+  String get photoTakeAction;
+
+  /// No description provided for @photoChooseAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose photo'**
+  String get photoChooseAction;
+
+  /// No description provided for @photoRetakeAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Retake'**
+  String get photoRetakeAction;
+
+  /// No description provided for @photoChooseAnotherAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose another'**
+  String get photoChooseAnotherAction;
+
+  /// No description provided for @photoRemoveAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove photo'**
+  String get photoRemoveAction;
+
+  /// No description provided for @photoPickFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not get the photo. Please try again.'**
+  String get photoPickFailed;
+
+  /// No description provided for @photoPreviewUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This photo cannot be previewed'**
+  String get photoPreviewUnavailable;
+
+  /// No description provided for @photoLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo could not be loaded'**
+  String get photoLoadFailed;
+
+  /// No description provided for @photoViewAction.
+  ///
+  /// In en, this message translates to:
+  /// **'View photo'**
+  String get photoViewAction;
+
+  /// No description provided for @photoCloseAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get photoCloseAction;
+
   /// No description provided for @recipientHandoverPinLabel.
   ///
   /// In en, this message translates to:

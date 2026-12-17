@@ -1,3 +1,7 @@
+import 'package:corridorshare/core/di/injection.dart'
+    show storageServiceProvider;
+import 'package:corridorshare/core/media/image_picker_service.dart';
+import 'package:corridorshare/core/media/network_photo_thumbnail.dart';
 import 'package:corridorshare/features/auth/domain/entities/auth_user.dart';
 import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
 import 'package:corridorshare/features/delivery/data/datasources/in_memory_delivery_datasource.dart';
@@ -13,15 +17,25 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../../../support/fake_media.dart';
+
 Widget _buildHarness({
   required String deliveryId,
   InMemoryDeliveryDataSource? deliveryDataSource,
   AuthUser? user,
+  FakeImagePickerService? imagePicker,
+  FakeStorageService? storage,
 }) {
   return ProviderScope(
     overrides: <Override>[
       deliveryDataSourceProvider.overrideWithValue(
         deliveryDataSource ?? InMemoryDeliveryDataSource(seed: true),
+      ),
+      imagePickerServiceProvider.overrideWithValue(
+        imagePicker ?? FakeImagePickerService(nextImage: testPhoto()),
+      ),
+      storageServiceProvider.overrideWithValue(
+        storage ?? FakeStorageService(),
       ),
       currentUserProvider.overrideWithValue(
         user ??
@@ -77,10 +91,18 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     final ds = InMemoryDeliveryDataSource(seed: true);
+    final storage = FakeStorageService();
     await tester.pumpWidget(
-      _buildHarness(deliveryId: 'delivery-1', deliveryDataSource: ds),
+      _buildHarness(
+        deliveryId: 'delivery-1',
+        deliveryDataSource: ds,
+        storage: storage,
+      ),
     );
     await tester.pumpAndSettle();
+
+    // No pickup proof to show before the parcel is picked up
+    expect(find.byKey(const Key('pickupPhotoThumbnail')), findsNothing);
 
     // Tap Confirm Pickup
     await tester.tap(find.byKey(const Key('openPickupSheetButton')));
@@ -91,7 +113,9 @@ void main() {
     expect(find.text('Confirm Parcel Pickup'), findsOneWidget);
     expect(find.byKey(const Key('confirmPickupButton')), findsOneWidget);
 
-    // Enter notes and submit
+    // Take the pickup proof photo, enter notes and submit
+    await tester.tap(find.byKey(const Key('takePhotoButton')));
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('pickupNotesField')),
       'Package verified clean and sealed.',
@@ -104,6 +128,94 @@ void main() {
     // Sheet dismissed and button changed to Complete Handover
     expect(find.byType(PickupHandoverSheet), findsNothing);
     expect(find.byKey(const Key('openVerifyDialogButton')), findsOneWidget);
+
+    // The uploaded photo is the recorded proof and is now shown on the page
+    final picked = await ds.getDeliveryById('delivery-1');
+    expect(picked.pickupPhotoUrl, storage.url);
+    expect(
+      tester
+          .widget<NetworkPhotoThumbnail>(
+            find.byKey(const Key('pickupPhotoThumbnail')),
+          )
+          .url,
+      storage.url,
+    );
+  });
+
+  testWidgets('sender sees the pickup photo and can open it larger',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    const photoUrl = 'https://res.cloudinary.com/test/image/upload/v1/p.jpg';
+    final now = DateTime.now().toIso8601String();
+    DeliveryDto pickedUp(String id, String? pickupPhotoUrl) => DeliveryDto(
+          id: id,
+          parcelId: 'parcel-$id',
+          tripId: 'trip-1',
+          senderId: 'sender-1',
+          senderName: 'Tanvir Ahmed',
+          travellerId: 'traveller-1',
+          travellerName: 'Rafiqul Islam',
+          parcelTitle: 'Original Academic Transcripts',
+          fromDistrict: 'Dhaka',
+          toDistrict: 'Chattogram',
+          agreedPrice: 450.0,
+          status: 'inTransit',
+          verificationPin: '4192',
+          pickupPhotoUrl: pickupPhotoUrl,
+          pickedUpAt: now,
+          createdAt: now,
+          updatedAt: now,
+        );
+    final ds = InMemoryDeliveryDataSource(
+      initialDeliveries: <DeliveryDto>[
+        pickedUp('with-photo', photoUrl),
+        // Recorded before photos were uploaded: not an image address.
+        pickedUp('placeholder', 'handover://pickup-confirmed'),
+      ],
+    );
+    const sender = AuthUser(
+      id: 'sender-1',
+      phone: '+8801800000000',
+      name: 'Tanvir Ahmed',
+      verified: true,
+      ratingAvg: 4.9,
+    );
+
+    await tester.pumpWidget(
+      _buildHarness(
+        deliveryId: 'with-photo',
+        deliveryDataSource: ds,
+        user: sender,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final thumbnail = find.byKey(const Key('pickupPhotoThumbnail'));
+    expect(thumbnail, findsOneWidget);
+    expect(tester.widget<NetworkPhotoThumbnail>(thumbnail).url, photoUrl);
+    // Tests have no network, so the photo falls back to its placeholder
+    // instead of breaking the page.
+    expect(find.text('Photo could not be loaded'), findsOneWidget);
+
+    await tester.tap(thumbnail);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('closePhotoDialogButton')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('closePhotoDialogButton')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('closePhotoDialogButton')), findsNothing);
+
+    await tester.pumpWidget(
+      _buildHarness(
+        deliveryId: 'placeholder',
+        deliveryDataSource: ds,
+        user: sender,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pickupPhotoThumbnail')), findsNothing);
   });
 
   testWidgets('traveller enters 4-digit PIN to complete delivery',

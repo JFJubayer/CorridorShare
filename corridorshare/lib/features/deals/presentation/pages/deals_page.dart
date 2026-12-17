@@ -1,9 +1,11 @@
 import 'package:corridorshare/core/errors/failure.dart';
+import 'package:corridorshare/core/media/network_photo_thumbnail.dart';
 import 'package:corridorshare/core/router/app_router.dart';
 import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
 import 'package:corridorshare/features/delivery/domain/entities/delivery.dart';
 import 'package:corridorshare/features/delivery/domain/entities/delivery_status.dart';
 import 'package:corridorshare/features/delivery/presentation/providers/delivery_providers.dart';
+import 'package:corridorshare/features/delivery/presentation/widgets/pickup_handover_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -95,19 +97,21 @@ class _DealsPageState extends ConsumerState<DealsPage> {
     }
   }
 
+  /// Pickup needs a photo of the parcel as proof, so it is confirmed in the
+  /// pickup sheet, which reports its own errors and closes with `true` once
+  /// the pickup is recorded.
   Future<void> _confirmPickup(Delivery delivery) async {
     setState(() => _errorMessage = null);
 
-    final ok = await ref
-        .read(deliveryActionControllerProvider.notifier)
-        .confirmPickup(
-          deliveryId: delivery.id,
-          photoUrl: 'handover://pickup-confirmed',
-        );
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => PickupHandoverSheet(delivery: delivery),
+    );
 
     if (!mounted) return;
 
-    if (ok) {
+    if (confirmed ?? false) {
       await HapticFeedback.mediumImpact();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -131,13 +135,6 @@ class _DealsPageState extends ConsumerState<DealsPage> {
           duration: const Duration(seconds: 3),
         ),
       );
-    } else {
-      final err = ref.read(deliveryActionControllerProvider).error;
-      setState(() {
-        _errorMessage = err is Failure
-            ? err.message
-            : 'Could not confirm pickup. Please try again.';
-      });
     }
   }
 
@@ -886,6 +883,38 @@ class _DealsPageState extends ConsumerState<DealsPage> {
 
                 const SizedBox(height: 14),
 
+                // Pickup proof photo, for both the sender and the carrier
+                if (isNetworkPhotoUrl(delivery.pickupPhotoUrl)) ...<Widget>[
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: cardBorderColor, width: 1.2),
+                    ),
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        const Text(
+                          'PICKUP PHOTO',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.9,
+                            color: Color(0xFF6E786B),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        NetworkPhotoThumbnail(
+                          key: const Key('pickupPhotoThumbnail'),
+                          url: delivery.pickupPhotoUrl!,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                ],
+
                 // Card 3: Contextual Status / Handover Action Card
                 if (delivery.status == DeliveryStatus.disputed)
                   Container(
@@ -1008,17 +1037,6 @@ class _DealsPageState extends ConsumerState<DealsPage> {
                             color: darkCharcoal,
                           ),
                         ),
-                        if (_errorMessage != null) ...<Widget>[
-                          const SizedBox(height: 10),
-                          Text(
-                            _errorMessage!,
-                            style: const TextStyle(
-                              color: Color(0xFFB83A3A),
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
                         const SizedBox(height: 16),
                         SizedBox(
                           width: double.infinity,

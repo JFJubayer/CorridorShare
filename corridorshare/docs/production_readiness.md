@@ -9,7 +9,7 @@ command was run and its result observed.
 
 | Area | State | Evidence |
 | --- | --- | --- |
-| Build from a fresh clone | Works | `flutter analyze`: no issues. `flutter test`: 293 pass, with only the placeholder `.env` |
+| Build from a fresh clone | Works | `flutter analyze`: no issues. `flutter test`: 385 pass, with only the placeholder `.env` |
 | Chat (send, receive, list, unread, hide) | Real-time on Firestore | 19 data-source tests; 12 security-rule tests on the Firestore emulator; the same write and read sequence succeeded against the live project using two test accounts |
 | Offers (propose, counter, accept, reject) | Server-backed, transactional | 8 data-source tests |
 | Agreement (offer, parcel, trip and delivery change in one transaction) | Atomic, enforced by the security rules | 14 data-source tests; 8 security-rule tests on the emulator. Not run against the live project |
@@ -17,7 +17,7 @@ command was run and its result observed.
 | Demo wallet (top-up, escrow hold, release, payout, refund) | A ledger on Firestore, native Firebase builds only | 9 data-source tests; 10 security-rule tests on the emulator. Not run against the live project |
 | Reviews (one per person and delivery, average rating) | On Firestore, native Firebase builds only | 5 data-source tests; 4 security-rule tests on the emulator. Not run against the live project |
 | Security rules (chat, profiles, offers, parcels, trips, deliveries, wallet, reviews) | Written and tested, **not deployed** | `rules-test/` on the emulator: 49 pass |
-| Android debug build | Works | `flutter build apk --debug` produced an APK (before the signing change below) |
+| Android debug build | Works | `flutter build apk --debug` produced an APK (before the signing change below and before `image_picker` was added) |
 | Android release signing | Configured | `gradlew :app:signingReport`: release uses `key.properties` when present, the debug key otherwise |
 | Android release build | **Not verified** | The build exhausted the memory of the 7 GB development laptop and was abandoned. Build it on CI or a larger machine |
 
@@ -110,11 +110,9 @@ These are real limitations of the current app, in rough order of impact.
    or deleted. They cannot add up a ledger, so "not more than the balance" is
    checked by the app only, a deal can be agreed without credit, and its
    traveller is credited on delivery all the same. Each person's entries are
-   written by their own phone, at the latest when they open the wallet. The
-   wallet page still shows placeholder numbers (৳300 in escrow when nothing is
-   held, ৳1,250 and ৳300 when the wallet cannot be loaded) and "Withdraw"
-   reports success whatever happened. On the Linux desktop build (REST) the
-   wallet and reviews are still in memory.
+   written by their own phone, at the latest when they open the wallet.
+   "Withdraw" reports success whatever happened. On the Linux desktop build
+   (REST) the wallet and reviews are still in memory.
 3. **Ratings shown are not computed from reviews.** Reviews are stored in
    Firestore and their average is shown above the review list, but the rating
    on a profile is the stored `ratingAvg` (5.0 for everyone, nothing updates
@@ -126,19 +124,24 @@ These are real limitations of the current app, in rough order of impact.
    traveller's payout; every other outcome, "dismiss" included, pays the
    traveller. Covered by data-source and emulator tests only: no account has
    the admin claim yet (step 2).
-5. **Trips, parcels and deliveries still hide server errors.** Their Firestore
-   data sources log a failed write and carry on, and deliveries keep a local
-   cache. They need the same treatment chat and offers received here.
-6. **No photo upload.** Cloudinary is configured, but no screen picks or
-   uploads an image, so parcel and pickup-proof photos do not exist yet.
-7. **Identity approval is bypassed.** `UserDto.toDomain` treats any `verified`
+5. **Photo upload is new and has not been run on a device.** The traveller
+   must take or choose a pickup-proof photo, which is uploaded to Cloudinary
+   and shown to both sides. This is covered by tests with a stand-in camera
+   and image host only: no Android or iOS build has been made since
+   `image_picker` was added, and no real upload has been observed. A live
+   build without `CLOUDINARY_CLOUD_NAME` refuses the upload, so pickup
+   cannot be confirmed there. Parcel
+   photos (`Parcel.photoUrl`) are still not picked, uploaded or shown.
+6. **Identity approval is bypassed.** `UserDto.toDomain` treats any `verified`
    user as identity-approved, so travellers can post trips without admin
    review. Removing the shortcut needs an admin (step 2) first.
-8. **Status messages can be imitated.** "Deal agreed" style messages are
+7. **Status messages can be imitated.** "Deal agreed" style messages are
    ordinary chat messages with the sender name `System`. A participant could
    write one by hand. They should come from a Cloud Function.
-9. **No push notifications.** `firebase_messaging` is a dependency but nothing
+8. **No push notifications.** `firebase_messaging` is a dependency but nothing
    registers a device or sends a notification; new messages only appear while
-   the app is open.
-10. **Much of the UI is English-only** even though Bangla is offered; many
+   the app is open. Sending a notification needs a trusted server (Cloud
+   Functions on the Blaze plan, or another backend holding a service-account
+   key), so it cannot be done on the free plan alone.
+9. **Much of the UI is English-only** even though Bangla is offered; many
    screens use hardcoded strings instead of the ARB files.

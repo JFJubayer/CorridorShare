@@ -4,6 +4,7 @@ import 'package:corridorshare/core/firebase/firebase_bootstrap.dart';
 import 'package:corridorshare/core/storage/cloudinary_storage_service.dart';
 import 'package:corridorshare/core/storage/in_memory_storage_service.dart';
 import 'package:corridorshare/core/storage/storage_service.dart';
+import 'package:corridorshare/core/storage/unconfigured_storage_service.dart';
 import 'package:corridorshare/features/admin/data/datasources/admin_datasource.dart';
 import 'package:corridorshare/features/admin/data/repositories/admin_repository_impl.dart';
 import 'package:corridorshare/features/admin/domain/repositories/admin_repository.dart';
@@ -222,9 +223,29 @@ final adminRepositoryProvider = Provider<AdminRepository>((ref) {
 });
 
 // --- Storage ---
-final storageServiceProvider = Provider<StorageService>((ref) {
-  if (CloudinaryConfig.isConfigured) {
+
+/// Picks where photos are uploaded to.
+///
+/// [InMemoryStorageService] only pretends to upload, so it is used for demo
+/// mode and tests alone. A live app ([usesRealFirebase]) without Cloudinary
+/// gets a service that fails clearly instead, so a made-up photo address is
+/// never saved to a real delivery.
+StorageService resolveStorageService({
+  required bool cloudinaryConfigured,
+  required bool usesRealFirebase,
+}) {
+  if (cloudinaryConfigured) {
     return CloudinaryStorageService();
   }
+  if (usesRealFirebase) {
+    return const UnconfiguredStorageService();
+  }
   return InMemoryStorageService();
+}
+
+final storageServiceProvider = Provider<StorageService>((ref) {
+  return resolveStorageService(
+    cloudinaryConfigured: CloudinaryConfig.isConfigured,
+    usesRealFirebase: Firebase.apps.isNotEmpty || FirebaseBootstrap.isEnabled,
+  );
 });

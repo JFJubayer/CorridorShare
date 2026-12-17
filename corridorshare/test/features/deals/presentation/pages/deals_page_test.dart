@@ -1,9 +1,14 @@
+import 'package:corridorshare/core/di/injection.dart'
+    show storageServiceProvider;
+import 'package:corridorshare/core/media/image_picker_service.dart';
+import 'package:corridorshare/core/media/network_photo_thumbnail.dart';
 import 'package:corridorshare/features/auth/domain/entities/auth_user.dart';
 import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
 import 'package:corridorshare/features/deals/presentation/pages/deals_page.dart';
 import 'package:corridorshare/features/delivery/data/datasources/in_memory_delivery_datasource.dart';
 import 'package:corridorshare/features/delivery/data/models/delivery_dto.dart';
 import 'package:corridorshare/features/delivery/presentation/providers/delivery_providers.dart';
+import 'package:corridorshare/features/delivery/presentation/widgets/pickup_handover_sheet.dart';
 import 'package:corridorshare/features/offers/data/datasources/in_memory_offer_datasource.dart';
 import 'package:corridorshare/features/offers/data/models/offer_dto.dart';
 import 'package:corridorshare/features/offers/presentation/providers/offer_providers.dart';
@@ -17,6 +22,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../../../support/fake_media.dart';
 
 DeliveryDto _makeDeliveryDto({
   String id = 'del-1',
@@ -73,10 +80,17 @@ Widget _buildHarness({
   InMemoryOfferDataSource? offerDs,
   InMemoryParcelDataSource? parcelDs,
   InMemoryWalletDataSource? walletDs,
+  FakeStorageService? storage,
 }) {
   return ProviderScope(
     overrides: <Override>[
       deliveryDataSourceProvider.overrideWithValue(deliveryDs),
+      imagePickerServiceProvider.overrideWithValue(
+        FakeImagePickerService(nextImage: testPhoto()),
+      ),
+      storageServiceProvider.overrideWithValue(
+        storage ?? FakeStorageService(),
+      ),
       if (offerDs != null) offerDataSourceProvider.overrideWithValue(offerDs),
       parcelDataSourceProvider.overrideWithValue(
         parcelDs ?? InMemoryParcelDataSource(initialParcels: [_makeParcelDto()]),
@@ -128,12 +142,14 @@ void main() {
     final deliveryDs = InMemoryDeliveryDataSource(
       initialDeliveries: <DeliveryDto>[_makeDeliveryDto()],
     );
+    final storage = FakeStorageService();
 
     await tester.pumpWidget(
       _buildHarness(
         dealId: 'del-1',
         user: _carrierUser,
         deliveryDs: deliveryDs,
+        storage: storage,
       ),
     );
     await tester.pumpAndSettle();
@@ -144,10 +160,33 @@ void main() {
     expect(find.text('Sender · Medical Kit'), findsOneWidget);
     expect(find.text('You earn ৳550 on delivery'), findsOneWidget);
 
-    // Step 1: Confirm pickup (matched -> inTransit)
+    // Step 1: Confirm pickup (matched -> inTransit), which asks for a photo
+    // of the parcel as proof before it can be confirmed
     expect(find.byKey(const Key('confirmPickupActionBtn')), findsOneWidget);
     await tester.tap(find.byKey(const Key('confirmPickupActionBtn')));
     await tester.pumpAndSettle();
+
+    expect(find.byType(PickupHandoverSheet), findsOneWidget);
+    expect((await deliveryDs.getDeliveryById('del-1')).status, 'matched');
+
+    await tester.tap(find.byKey(const Key('takePhotoButton')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirmPickupButton')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(PickupHandoverSheet), findsNothing);
+    expect(
+      (await deliveryDs.getDeliveryById('del-1')).pickupPhotoUrl,
+      storage.url,
+    );
+    expect(
+      tester
+          .widget<NetworkPhotoThumbnail>(
+            find.byKey(const Key('pickupPhotoThumbnail')),
+          )
+          .url,
+      storage.url,
+    );
 
     // Now inTransit: PIN entry boxes appear
     expect(find.text('ENTER HANDOVER CODE'), findsOneWidget);
