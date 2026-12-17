@@ -323,7 +323,7 @@ class TripDetailsSheet extends ConsumerWidget {
                           }
                         },
                         loading: () {},
-                        error: (_, __) {},
+                        error: (_, _) {},
                       );
                     },
                     style: FilledButton.styleFrom(

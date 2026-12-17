@@ -11,8 +11,8 @@ class VerifyDelivery {
   const VerifyDelivery(
     this._deliveryRepository,
     this._parcelRepository, {
-    ReleaseEscrow? releaseEscrow,
-  }) : _releaseEscrow = releaseEscrow;
+    this._releaseEscrow,
+  });
 
   final DeliveryRepository _deliveryRepository;
   final ParcelRepository _parcelRepository;

@@ -18,12 +18,11 @@ class FirestoreChatDataSource implements ChatDataSource {
   FirestoreChatDataSource({
     this.firestore,
     FirestoreRestService? restService,
-    required OfferDataSource offerDataSource,
+    required this._offerDataSource,
     bool seed = true,
     String? storageFileName,
   })  : _hasCustomRestService = restService != null,
         _restService = restService ?? FirestoreRestService.instance,
-        _offerDataSource = offerDataSource,
         _storageFileName = storageFileName ?? 'chat_messages.json' {
     _broadcastController = StreamController<List<ChatMessageDto>>.broadcast();
     if (seed) {
@@ -206,8 +205,8 @@ class FirestoreChatDataSource implements ChatDataSource {
     return <String, dynamic>{
       'id': item.offerId,
       'participants': participants.toList(),
-      if (senderId != null) 'senderId': senderId,
-      if (travellerId != null) 'travellerId': travellerId,
+      'senderId': ?senderId,
+      'travellerId': ?travellerId,
       'lastMessageText': item.text,
       'lastMessageTime': item.createdAt,
       'lastSenderId': item.senderId,

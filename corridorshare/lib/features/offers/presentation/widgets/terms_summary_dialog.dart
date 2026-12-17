@@ -80,10 +80,10 @@ class TermsSummaryDialog extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 14),
-                  Expanded(
+                  const Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: const <Widget>[
+                      children: <Widget>[
                         Text(
                           'Terms Agreement',
                           style: TextStyle(
@@ -149,13 +149,13 @@ class TermsSummaryDialog extends StatelessWidget {
                       description: '$rName ($rPhone)',
                     ),
                     const Divider(height: 18, color: cardBorderColor),
-                    _TermRow(
+                    const _TermRow(
                       icon: Icons.schedule_outlined,
                       title: '24-Hour Payment Window',
                       description: 'Sender must fund escrow within 24 hours of agreement',
                     ),
                     const Divider(height: 18, color: cardBorderColor),
-                    _TermRow(
+                    const _TermRow(
                       icon: Icons.security_outlined,
                       title: 'Cancellation & Refunds',
                       description: 'Free before payment · 100% sender refund pre-pickup · Dispute only post-pickup',

@@ -1,21 +1,32 @@
 #!/usr/bin/env bash
+# Runs the same checks as CI: static analysis, tests, Cloud Functions build.
 set -euo pipefail
-
-# Ensure Flutter and Dart are in PATH
-export PATH="/home/abir/development/flutter/bin:$PATH"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-
-echo "=== 1. Checking Flutter Analyze ==="
 cd "$PROJECT_DIR"
-flutter analyze --no-fatal-infos
 
-echo "=== 2. Checking Flutter Tests ==="
+if ! command -v flutter >/dev/null 2>&1; then
+  echo "flutter not found on PATH. Install Flutter 3.44.6 (see README.md)." >&2
+  exit 1
+fi
+
+if [ ! -f .env ]; then
+  echo "No .env found; creating one from .env.example (uploads stay disabled until you fill it in)."
+  cp .env.example .env
+fi
+
+echo "=== 1. Flutter analyze ==="
+flutter analyze
+
+echo "=== 2. Flutter tests ==="
 flutter test
 
-echo "=== 3. Checking Functions TypeScript Compilation ==="
+echo "=== 3. Cloud Functions TypeScript build ==="
 cd "$PROJECT_DIR/functions"
+if [ ! -d node_modules ]; then
+  npm ci
+fi
 npm run build
 
 echo "=== ALL CHECKS PASSED ==="

@@ -113,7 +113,7 @@ class _WalletPageState extends ConsumerState<WalletPage> {
         loading: () => const Center(
           child: CircularProgressIndicator(),
         ),
-        error: (_, __) => _buildWalletContent(
+        error: (_, _) => _buildWalletContent(
           context,
           const Wallet(userId: '', balance: 1250, escrowBalance: 300),
           activeUserId,

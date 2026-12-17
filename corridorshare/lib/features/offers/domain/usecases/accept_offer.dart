@@ -15,12 +15,10 @@ class AcceptOffer {
   const AcceptOffer(
     this._offerRepository,
     this._parcelRepository, {
-    TripRepository? tripRepository,
-    HoldEscrow? holdEscrow,
-    DeliveryRepository? deliveryRepository,
-  })  : _tripRepository = tripRepository,
-        _holdEscrow = holdEscrow,
-        _deliveryRepository = deliveryRepository;
+    this._tripRepository,
+    this._holdEscrow,
+    this._deliveryRepository,
+  });
 
   final OfferRepository _offerRepository;
   final ParcelRepository _parcelRepository;

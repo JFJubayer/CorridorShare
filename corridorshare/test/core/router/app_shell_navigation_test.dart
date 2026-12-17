@@ -36,7 +36,7 @@ Widget _buildNavigationHarness() {
             routes: <RouteBase>[
               GoRoute(
                 path: '/home',
-                builder: (_, __) => const HomePage(),
+                builder: (_, _) => const HomePage(),
               ),
             ],
           ),
@@ -44,7 +44,7 @@ Widget _buildNavigationHarness() {
             routes: <RouteBase>[
               GoRoute(
                 path: '/posts',
-                builder: (_, __) => const MyPostsPage(),
+                builder: (_, _) => const MyPostsPage(),
               ),
             ],
           ),
@@ -52,7 +52,7 @@ Widget _buildNavigationHarness() {
             routes: <RouteBase>[
               GoRoute(
                 path: '/chats',
-                builder: (_, __) => const ChatsPage(),
+                builder: (_, _) => const ChatsPage(),
               ),
             ],
           ),
@@ -60,7 +60,7 @@ Widget _buildNavigationHarness() {
             routes: <RouteBase>[
               GoRoute(
                 path: '/profile',
-                builder: (_, __) => const ProfilePage(),
+                builder: (_, _) => const ProfilePage(),
               ),
             ],
           ),

@@ -23,35 +23,35 @@ Widget _buildMyPostsHarness({
     routes: <RouteBase>[
       GoRoute(
         path: '/posts',
-        builder: (_, __) => const MyPostsPage(),
+        builder: (_, _) => const MyPostsPage(),
       ),
       GoRoute(
         path: '/trips/new',
-        builder: (_, __) => const Scaffold(body: Text('New Trip Screen')),
+        builder: (_, _) => const Scaffold(body: Text('New Trip Screen')),
       ),
       GoRoute(
         path: '/parcels/new',
-        builder: (_, __) => const Scaffold(body: Text('New Parcel Screen')),
+        builder: (_, _) => const Scaffold(body: Text('New Parcel Screen')),
       ),
       GoRoute(
         path: '/match',
-        builder: (_, __) => const Scaffold(body: Text('Match Screen')),
+        builder: (_, _) => const Scaffold(body: Text('Match Screen')),
       ),
       GoRoute(
         path: '/offers',
-        builder: (_, __) => const Scaffold(body: Text('Offers Screen')),
+        builder: (_, _) => const Scaffold(body: Text('Offers Screen')),
       ),
       GoRoute(
         path: '/deliveries/:id',
-        builder: (_, __) => const Scaffold(body: Text('Delivery Detail Screen')),
+        builder: (_, _) => const Scaffold(body: Text('Delivery Detail Screen')),
       ),
       GoRoute(
         path: '/deals',
-        builder: (_, __) => const Scaffold(body: Text('Deals Screen')),
+        builder: (_, _) => const Scaffold(body: Text('Deals Screen')),
       ),
       GoRoute(
         path: '/deals/:id',
-        builder: (_, __) => const Scaffold(body: Text('Deals Screen')),
+        builder: (_, _) => const Scaffold(body: Text('Deals Screen')),
       ),
     ],
   );

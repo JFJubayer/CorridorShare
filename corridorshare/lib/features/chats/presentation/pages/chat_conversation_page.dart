@@ -547,8 +547,8 @@ class _ChatConversationPageState extends ConsumerState<ChatConversationPage> {
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: const Color(0xFFFDE68A)),
               ),
-              child: Row(
-                children: const <Widget>[
+              child: const Row(
+                children: <Widget>[
                   Icon(
                     Icons.shield_outlined,
                     size: 17,
@@ -655,8 +655,8 @@ class _ChatConversationPageState extends ConsumerState<ChatConversationPage> {
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(color: const Color(0xFFE5E7EB)),
                     ),
-                    child: Row(
-                      children: const <Widget>[
+                    child: const Row(
+                      children: <Widget>[
                         Icon(Icons.lock_outline, size: 18, color: Color(0xFF6B7280)),
                         SizedBox(width: 10),
                         Expanded(

@@ -22,15 +22,15 @@ Widget _buildHarness({
     routes: <RouteBase>[
       GoRoute(
         path: '/profile',
-        builder: (_, __) => const ProfilePage(),
+        builder: (_, _) => const ProfilePage(),
       ),
       GoRoute(
         path: '/wallet',
-        builder: (_, __) => const WalletPage(),
+        builder: (_, _) => const WalletPage(),
       ),
       GoRoute(
         path: '/my-parcels',
-        builder: (_, __) => const Scaffold(body: Text('My Parcels Screen')),
+        builder: (_, _) => const Scaffold(body: Text('My Parcels Screen')),
       ),
     ],
   );

@@ -21,11 +21,11 @@ Widget _buildHistoryHarness({
     routes: <RouteBase>[
       GoRoute(
         path: '/history',
-        builder: (_, __) => const HistoryPage(),
+        builder: (_, _) => const HistoryPage(),
       ),
       GoRoute(
         path: '/deals/:id',
-        builder: (_, __) => const Scaffold(body: Text('Deal Detail Screen')),
+        builder: (_, _) => const Scaffold(body: Text('Deal Detail Screen')),
       ),
     ],
   );
