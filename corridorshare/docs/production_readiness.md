@@ -17,9 +17,9 @@ command was run and its result observed.
 | Demo wallet (top-up, escrow hold, release, payout, refund) | A ledger on Firestore, native Firebase builds only | 9 data-source tests; 10 security-rule tests on the emulator. Not run against the live project |
 | Reviews (one per person and delivery, average rating) | On Firestore, native Firebase builds only | 5 data-source tests; 4 security-rule tests on the emulator. Not run against the live project |
 | Security rules (chat, profiles, offers, parcels, trips, deliveries, wallet, reviews) | Written and tested, **not deployed** | `rules-test/` on the emulator: 49 pass |
-| Android debug build | Works | `flutter build apk --debug` produced an APK (before the signing change below and before `image_picker` was added) |
+| Android release build | Compiles on CI | The `Android build` job runs `flutter build apk --release` (arm64, debug-signed) on every push, including with `image_picker` |
 | Android release signing | Configured | `gradlew :app:signingReport`: release uses `key.properties` when present, the debug key otherwise |
-| Android release build | **Not verified** | The build exhausted the memory of the 7 GB development laptop and was abandoned. Build it on CI or a larger machine |
+| CI | Green | `Lint, Test & Coverage`, `Firestore security rules` and `Android build` all pass on this branch |
 
 Not verified: the app has not been run on a phone or emulator against the
 live project by the author of this branch. Do that before a release.
@@ -124,14 +124,13 @@ These are real limitations of the current app, in rough order of impact.
    traveller's payout; every other outcome, "dismiss" included, pays the
    traveller. Covered by data-source and emulator tests only: no account has
    the admin claim yet (step 2).
-5. **Photo upload is new and has not been run on a device.** The traveller
-   must take or choose a pickup-proof photo, which is uploaded to Cloudinary
-   and shown to both sides. This is covered by tests with a stand-in camera
-   and image host only: no Android or iOS build has been made since
-   `image_picker` was added, and no real upload has been observed. A live
-   build without `CLOUDINARY_CLOUD_NAME` refuses the upload, so pickup
-   cannot be confirmed there. Parcel
-   photos (`Parcel.photoUrl`) are still not picked, uploaded or shown.
+5. **Photo upload has not been run on a device.** The traveller must take or
+   choose a pickup-proof photo, which is uploaded to Cloudinary and shown to
+   both sides. The Android app builds with it on CI, and it is covered by
+   tests with a stand-in camera and image host, but no real camera, picker or
+   upload has been observed. A live build without `CLOUDINARY_CLOUD_NAME`
+   refuses the upload, so pickup cannot be confirmed there. Parcel photos
+   (`Parcel.photoUrl`) are still not picked, uploaded or shown.
 6. **Identity approval is bypassed.** `UserDto.toDomain` treats any `verified`
    user as identity-approved, so travellers can post trips without admin
    review. Removing the shortcut needs an admin (step 2) first.
