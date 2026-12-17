@@ -1,18 +1,21 @@
 import 'package:corridorshare/core/router/app_router.dart';
 import 'package:corridorshare/features/auth/domain/entities/auth_user.dart';
 import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
-import 'package:corridorshare/features/offers/data/datasources/in_memory_offer_datasource.dart';
+import 'package:corridorshare/features/offers/data/datasources/firestore_offer_datasource.dart';
 import 'package:corridorshare/features/offers/presentation/providers/offer_providers.dart';
 import 'package:corridorshare/features/offers/presentation/widgets/make_offer_sheet.dart';
 import 'package:corridorshare/features/parcels/domain/entities/parcel.dart';
 import 'package:corridorshare/features/parcels/domain/entities/parcel_size.dart';
 import 'package:corridorshare/features/parcels/domain/entities/parcel_status.dart';
 import 'package:corridorshare/features/parcels/presentation/widgets/parcel_details_sheet.dart';
+import 'package:corridorshare/features/trips/data/datasources/firestore_trip_datasource.dart';
 import 'package:corridorshare/features/trips/data/datasources/in_memory_trip_datasource.dart';
+import 'package:corridorshare/features/trips/data/datasources/trip_datasource.dart';
 import 'package:corridorshare/features/trips/data/models/trip_dto.dart';
 import 'package:corridorshare/features/trips/presentation/pages/post_trip_page.dart';
 import 'package:corridorshare/features/trips/presentation/providers/trip_providers.dart';
 import 'package:corridorshare/l10n/generated/app_localizations.dart';
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -66,10 +69,9 @@ TripDto _tripDto({
 
 Widget _buildHarness({
   required Parcel parcel,
-  required InMemoryTripDataSource tripDs,
+  required TripDataSource tripDs,
+  FakeFirebaseFirestore? firestore,
 }) {
-  final offerDs = InMemoryOfferDataSource(seed: false);
-
   final router = GoRouter(
     initialLocation: '/test-home',
     routes: <RouteBase>[
@@ -90,6 +92,12 @@ Widget _buildHarness({
               child: const Text('Open Parcel'),
             ),
           ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.chatDetail,
+        builder: (_, state) => Scaffold(
+          body: Text('Chat ${state.pathParameters['id']}'),
         ),
       ),
       GoRoute(
@@ -119,7 +127,13 @@ Widget _buildHarness({
   return ProviderScope(
     overrides: <Override>[
       tripDataSourceProvider.overrideWithValue(tripDs),
-      offerDataSourceProvider.overrideWithValue(offerDs),
+      if (firestore != null)
+        offerDataSourceProvider.overrideWithValue(
+          FirestoreOfferDataSource(
+            firestore: firestore,
+            currentUserId: () => 'traveller-me',
+          ),
+        ),
       currentUserProvider.overrideWithValue(
         const AuthUser(
           id: 'traveller-me',
@@ -212,21 +226,22 @@ void main() {
   });
 
   testWidgets(
-      'Offer to carry prompts to log matching trip when none exists on route, pre-fills route, and opens MakeOfferSheet on submit',
+      'Log trip & offer links the saved trip and opens the saved offer chat',
       (WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(412, 915));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     final parcel = _sampleParcel();
     // Only a trip on a DIFFERENT route exists
-    final tripDs = InMemoryTripDataSource(
-      seed: false,
-      initialTrips: <TripDto>[
-        _tripDto(id: 't-other', fromDistrict: 'Dhaka', toDistrict: 'Chattogram'),
-      ],
+    final firestore = FakeFirebaseFirestore();
+    final tripDs = FirestoreTripDataSource(firestore: firestore);
+    await tripDs.createTrip(
+      _tripDto(id: 't-other', fromDistrict: 'Dhaka', toDistrict: 'Chattogram'),
     );
 
-    await tester.pumpWidget(_buildHarness(parcel: parcel, tripDs: tripDs));
+    await tester.pumpWidget(
+      _buildHarness(parcel: parcel, tripDs: tripDs, firestore: firestore),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('openParcelDetailsButton')));
@@ -258,5 +273,18 @@ void main() {
     // Automatically returns and opens MakeOfferSheet
     expect(find.byType(MakeOfferSheet), findsOneWidget);
     expect(tester.takeException(), isNull);
+
+    final submitOffer = find.byKey(const Key('submitOfferButton'));
+    await tester.ensureVisible(submitOffer);
+    await tester.tap(submitOffer);
+    await tester.pumpAndSettle();
+    expect(find.text('No real money is held or transferred.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('confirmTermsButton')));
+    await tester.pumpAndSettle();
+
+    final trip = (await tripDs.getTrips(toDistrict: 'Sylhet')).single;
+    final offer = (await firestore.collection('offers').get()).docs.single;
+    expect(offer.data()['tripId'], trip.id);
+    expect(find.text('Chat ${offer.id}'), findsOneWidget);
   });
 }

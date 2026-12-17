@@ -102,36 +102,38 @@ class PostTripController extends StateNotifier<PostTripState> {
   final UpdateTrip _updateTrip;
   final Ref _ref;
 
-  Future<bool> submitTrip(Trip trip) async {
+  Future<Trip?> submitTrip(Trip trip) async {
     state = const PostTripState(isLoading: true);
     final result = await _createTrip(trip);
+    if (!mounted) return null;
     return result.fold(
       (created) {
         state = PostTripState(createdTrip: created);
         _ref.read(tripsFeedProvider.notifier).refresh();
         _ref.invalidate(myTripsProvider);
-        return true;
+        return created;
       },
       (failure) {
         state = PostTripState(errorMessage: failure.message);
-        return false;
+        return null;
       },
     );
   }
 
-  Future<bool> editTrip(Trip trip) async {
+  Future<Trip?> editTrip(Trip trip) async {
     state = const PostTripState(isLoading: true);
     final result = await _updateTrip(trip);
+    if (!mounted) return null;
     return result.fold(
       (updated) {
         state = PostTripState(createdTrip: updated);
         _ref.read(tripsFeedProvider.notifier).refresh();
         _ref.invalidate(myTripsProvider);
-        return true;
+        return updated;
       },
       (failure) {
         state = PostTripState(errorMessage: failure.message);
-        return false;
+        return null;
       },
     );
   }
