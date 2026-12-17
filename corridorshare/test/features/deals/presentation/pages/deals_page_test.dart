@@ -158,7 +158,8 @@ void main() {
     expect(find.text('Deal status'), findsOneWidget);
     expect(find.text('Sara Hossain'), findsOneWidget);
     expect(find.text('Sender · Medical Kit'), findsOneWidget);
-    expect(find.text('You earn ৳550 on delivery'), findsOneWidget);
+    expect(find.text('Agreed price: ৳550'), findsOneWidget);
+    expect(find.text('Paid (escrow)'), findsNothing);
 
     // Step 1: Confirm pickup (matched -> inTransit), which asks for a photo
     // of the parcel as proof before it can be confirmed
@@ -215,10 +216,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Delivery completed! ৳550 has been released to your wallet.'),
+      find.text('Delivery completed. Check your demo wallet for transactions.'),
       findsOneWidget,
     );
-    expect(find.text('৳550 released to you'), findsOneWidget);
+    expect(find.text('Money released'), findsNothing);
   });
 
   testWidgets('sender view auto-detects role and shows real handover PIN',
@@ -243,7 +244,7 @@ void main() {
 
     expect(find.text('Kamal Hasan'), findsOneWidget);
     expect(find.text('Carrying your Medical Kit'), findsOneWidget);
-    expect(find.text('৳550 held until delivery'), findsOneWidget);
+    expect(find.text('Agreed price: ৳550'), findsOneWidget);
     expect(find.text('HANDOVER CODE'), findsOneWidget);
     expect(find.text('9'), findsOneWidget);
     expect(find.text('3'), findsOneWidget);
@@ -380,7 +381,7 @@ void main() {
 
     expect(find.text('Deal status'), findsOneWidget);
     expect(find.text('Sender · Lab Documents'), findsOneWidget);
-    expect(find.text('You earn ৳350 on delivery'), findsOneWidget);
+    expect(find.text('Agreed price: ৳350'), findsOneWidget);
 
     // Back returns to Deals overview list
     await tester.tap(find.byIcon(Icons.arrow_back));
@@ -444,6 +445,6 @@ void main() {
     expect(find.text('No active deal found'), findsNothing);
     expect(find.text('Deal status'), findsOneWidget);
     expect(find.text('Sender · Important Contract'), findsOneWidget);
-    expect(find.text('You earn ৳600 on delivery'), findsOneWidget);
+    expect(find.text('Agreed price: ৳600'), findsOneWidget);
   });
 }

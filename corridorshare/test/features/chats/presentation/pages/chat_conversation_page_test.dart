@@ -78,7 +78,8 @@ void main() {
 
     // Verify offer banner
     expect(find.text('Original Academic Transcripts'), findsOneWidget);
-    expect(find.text('৳ 450'), findsOneWidget);
+    expect(find.text('৳450'), findsOneWidget);
+    expect(find.text('Open deal'), findsNothing);
     expect(find.byKey(const Key('acceptOfferButton')), findsOneWidget);
     expect(find.byKey(const Key('counterOfferButton')), findsOneWidget);
     expect(find.byKey(const Key('rejectOfferButton')), findsOneWidget);
@@ -130,6 +131,7 @@ void main() {
 
     // Verify accepted status
     expect(find.text('Deal Agreed!'), findsOneWidget);
+    expect(find.text('Open deal'), findsOneWidget);
     // Action buttons should now disappear since offer is terminal
     expect(find.byKey(const Key('acceptOfferButton')), findsNothing);
     // Verify system message is in chat stream

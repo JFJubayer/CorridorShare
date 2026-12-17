@@ -374,16 +374,15 @@ void main() {
       ]),
     );
 
-    // The wallet page shows an entry whose description says "release" as
-    // money going out, and a release without that word as an earning.
+    // Both entries share a wire type but have opposite directions.
     WalletTransaction shown(String id) =>
         wallet.transactions.singleWhere((WalletTransaction t) => t.id == id);
     final WalletTransaction released = shown('release_sent-1');
     final WalletTransaction earned = shown('payout_carried-1');
     expect(released.type, WalletTransactionType.escrowRelease);
-    expect(released.description.toLowerCase(), contains('release'));
+    expect(released.isCredit, isFalse);
     expect(earned.type, WalletTransactionType.escrowRelease);
-    expect(earned.description.toLowerCase(), isNot(contains('release')));
+    expect(earned.isCredit, isTrue);
     expect((earned.amount, earned.referenceId), (200, 'carried-1'));
     expect(shown('refund_sent-2').type, WalletTransactionType.refund);
     expect(wallet.transactions, hasLength(7));

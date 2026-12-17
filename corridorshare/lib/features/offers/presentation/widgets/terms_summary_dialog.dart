@@ -1,4 +1,5 @@
 import 'package:corridorshare/core/theme/app_colors.dart';
+import 'package:corridorshare/core/utils/format_bdt.dart';
 import 'package:corridorshare/features/offers/domain/entities/offer.dart';
 import 'package:flutter/material.dart';
 
@@ -47,7 +48,7 @@ class TermsSummaryDialog extends StatelessWidget {
 
     final agreedTerms = offer.terms;
     final rName = receiverName ?? agreedTerms?.receiverName ?? 'Recipient';
-    final rPhone = receiverPhone ?? agreedTerms?.receiverPhone ?? 'Shared upon escrow';
+    final rPhone = receiverPhone ?? agreedTerms?.receiverPhone;
 
     return Dialog(
       backgroundColor: bgWarmIvory,
@@ -58,7 +59,7 @@ class TermsSummaryDialog extends StatelessWidget {
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440),
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -132,8 +133,8 @@ class TermsSummaryDialog extends StatelessWidget {
                   children: <Widget>[
                     _TermRow(
                       icon: Icons.payments_outlined,
-                      title: 'Agreed Price',
-                      description: '৳${offer.price.toInt()} held in secure escrow',
+                      title: 'Proposed price',
+                      description: '${formatBdt(offer.price)} in demo credit only',
                       highlightColor: darkCharcoal,
                     ),
                     const Divider(height: 18, color: cardBorderColor),
@@ -146,19 +147,21 @@ class TermsSummaryDialog extends StatelessWidget {
                     _TermRow(
                       icon: Icons.person_pin_circle_outlined,
                       title: 'Receiver Details',
-                      description: '$rName ($rPhone)',
+                      description: rPhone == null || rPhone.isEmpty
+                          ? rName
+                          : '$rName ($rPhone)',
                     ),
                     const Divider(height: 18, color: cardBorderColor),
                     const _TermRow(
                       icon: Icons.schedule_outlined,
-                      title: '24-Hour Payment Window',
-                      description: 'Sender must fund escrow within 24 hours of agreement',
+                      title: 'Demo wallet',
+                      description: 'No real money is held or transferred.',
                     ),
                     const Divider(height: 18, color: cardBorderColor),
                     const _TermRow(
                       icon: Icons.security_outlined,
-                      title: 'Cancellation & Refunds',
-                      description: 'Free before payment · 100% sender refund pre-pickup · Dispute only post-pickup',
+                      title: 'After both people accept',
+                      description: 'You cannot cancel in the app. Report a problem from Deals if needed.',
                     ),
                   ],
                 ),

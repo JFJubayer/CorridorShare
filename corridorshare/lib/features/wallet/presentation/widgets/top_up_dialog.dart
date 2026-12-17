@@ -1,3 +1,4 @@
+import 'package:corridorshare/core/errors/failure.dart';
 import 'package:corridorshare/features/wallet/presentation/providers/wallet_providers.dart';
 import 'package:corridorshare/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -29,7 +30,7 @@ class _TopUpDialogState extends ConsumerState<TopUpDialog> {
 
   Future<void> _submit() async {
     final amount = double.tryParse(_amountController.text.trim()) ?? 0.0;
-    if (amount <= 0) {
+    if (!amount.isFinite || amount <= 0) {
       setState(() => _errorMessage = 'Enter a valid amount greater than 0');
       return;
     }
@@ -40,8 +41,15 @@ class _TopUpDialogState extends ConsumerState<TopUpDialog> {
         .read(walletActionControllerProvider.notifier)
         .topUp(userId: widget.userId, amount: amount);
 
-    if (mounted && success) {
+    if (!mounted) return;
+    if (success) {
       Navigator.of(context).pop(true);
+    } else {
+      final error = ref.read(walletActionControllerProvider).error;
+      setState(() {
+        _errorMessage =
+            error is Failure ? error.message : 'Could not add demo funds.';
+      });
     }
   }
 
@@ -91,6 +99,7 @@ class _TopUpDialogState extends ConsumerState<TopUpDialog> {
               prefixText: '৳ ',
               border: const OutlineInputBorder(),
               errorText: _errorMessage,
+              errorMaxLines: 3,
             ),
           ),
         ],

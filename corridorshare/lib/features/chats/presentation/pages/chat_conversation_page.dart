@@ -1,5 +1,6 @@
 import 'package:corridorshare/core/router/app_router.dart';
 import 'package:corridorshare/core/theme/app_colors.dart';
+import 'package:corridorshare/core/utils/format_bdt.dart';
 import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
 import 'package:corridorshare/features/chats/domain/entities/chat_conversation.dart';
 import 'package:corridorshare/features/chats/domain/entities/chat_ids.dart';
@@ -588,7 +589,7 @@ class _ChatConversationPageState extends ConsumerState<ChatConversationPage> {
                   SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Keep all communication inside CorridorShare. Phone numbers are masked until escrow is funded.',
+                      'Keep communication in CorridorShare. Never share a handover code before delivery.',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -851,16 +852,8 @@ class _OfferHeaderBanner extends StatelessWidget {
                       Wrap(
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: <Widget>[
-                          const Text(
-                            'Sat 24 Oct · ',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w500,
-                              color: AppColors.ticketMutedText,
-                            ),
-                          ),
                           Text(
-                            '৳ ${offer.price.toStringAsFixed(0)}',
+                            formatBdt(offer.price),
                             style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w800,
@@ -868,7 +861,7 @@ class _OfferHeaderBanner extends StatelessWidget {
                             ),
                           ),
                           const Text(
-                            ' in escrow · ',
+                            ' demo credit · ',
                             style: TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w500,
@@ -888,33 +881,22 @@ class _OfferHeaderBanner extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                GestureDetector(
-                  onTap: onOpenDeal,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 10,
+                if (isAccepted) ...<Widget>[
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: onOpenDeal,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.darkCharcoal,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
                     ),
-                    decoration: BoxDecoration(
-                      color: AppColors.darkCharcoal,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: const Text(
-                      'Open deal',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                      ),
-                    ),
+                    child: const Text('Open deal'),
                   ),
-                ),
+                ],
               ],
             ),
           ),
 
-          // Offer Accepted / Escrow status pill
           if (isAccepted) ...<Widget>[
             const SizedBox(height: 10),
             Container(
@@ -923,9 +905,9 @@ class _OfferHeaderBanner extends StatelessWidget {
                 color: AppColors.bannerBg,
                 borderRadius: BorderRadius.circular(18),
               ),
-              child: Text(
-                'Deal agreed · ৳${offer.price.toStringAsFixed(0)} held in Demo wallet',
-                style: const TextStyle(
+              child: const Text(
+                'Demo wallet only. No real money is held or transferred.',
+                style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
                   color: AppColors.darkCharcoal,

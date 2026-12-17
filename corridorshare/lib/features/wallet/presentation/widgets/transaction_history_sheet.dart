@@ -1,4 +1,6 @@
+import 'package:corridorshare/core/utils/format_bdt.dart';
 import 'package:corridorshare/features/wallet/domain/entities/wallet.dart';
+import 'package:corridorshare/features/wallet/domain/entities/wallet_transaction.dart';
 import 'package:corridorshare/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -63,7 +65,7 @@ class TransactionHistorySheet extends StatelessWidget {
                 separatorBuilder: (_, _) => const Divider(height: 1),
                 itemBuilder: (context, index) {
                   final tx = wallet.transactions[index];
-                  final isCredit = tx.type.isCredit;
+                  final isCredit = tx.isCredit;
 
                   return ListTile(
                     contentPadding: EdgeInsets.zero,
@@ -86,7 +88,7 @@ class TransactionHistorySheet extends StatelessWidget {
                       style: theme.textTheme.bodySmall,
                     ),
                     trailing: Text(
-                      '${isCredit ? "+" : "-"}৳${tx.amount.toStringAsFixed(0)}',
+                      '${isCredit ? "+" : "-"}${formatBdt(tx.amount)}',
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         color: isCredit ? Colors.green : Colors.red,

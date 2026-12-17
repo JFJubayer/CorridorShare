@@ -1,6 +1,7 @@
 import 'package:corridorshare/core/presentation/widgets/nav_circle_button.dart';
 import 'package:corridorshare/core/router/app_router.dart';
 import 'package:corridorshare/core/theme/app_colors.dart';
+import 'package:corridorshare/core/utils/format_bdt.dart';
 import 'package:corridorshare/features/auth/domain/entities/auth_user.dart';
 import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
 import 'package:corridorshare/features/parcels/presentation/providers/parcel_providers.dart';
@@ -56,12 +57,10 @@ class ProfilePage extends ConsumerWidget {
 
     // Wallet balance
     final walletAsync = ref.watch(userWalletProvider(activeUserId));
-    final String walletBalanceText = walletAsync.maybeWhen(
-      data: (wallet) {
-        final int balance = wallet.balance.toInt();
-        return _formatCurrency(balance);
-      },
-      orElse: () => '1,250',
+    final String walletBalanceText = walletAsync.when(
+      data: (wallet) => formatBdt(wallet.balance),
+      loading: () => '...',
+      error: (_, _) => 'Unavailable',
     );
 
     final bool isBangla = currentLocale.languageCode == 'bn';
@@ -469,7 +468,7 @@ class ProfilePage extends ConsumerWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       Text(
-                        '৳$walletBalanceText',
+                        walletBalanceText,
                         key: const Key('walletBalanceDisplay'),
                         style: const TextStyle(
                           fontSize: 15,
@@ -485,7 +484,11 @@ class ProfilePage extends ConsumerWidget {
                       ),
                     ],
                   ),
-                  onTap: () => context.push(AppRoutes.wallet),
+                  onTap: () {
+                    // A delivery may have changed on the other person's phone.
+                    ref.invalidate(userWalletProvider(activeUserId));
+                    context.push(AppRoutes.wallet);
+                  },
                 ),
                 const Divider(
                   height: 1,
@@ -608,15 +611,6 @@ class ProfilePage extends ConsumerWidget {
     }
     if (user.email.isNotEmpty) return user.email;
     return '+880 1712-••••14';
-  }
-
-  static String _formatCurrency(int amount) {
-    if (amount >= 1000) {
-      final thousands = amount ~/ 1000;
-      final remainder = (amount % 1000).toString().padLeft(3, '0');
-      return '$thousands,$remainder';
-    }
-    return amount.toString();
   }
 
   void _showReviewsSheet(BuildContext context, String userId) {

@@ -1,7 +1,10 @@
+import 'package:corridorshare/core/errors/failure.dart';
 import 'package:corridorshare/core/theme/app_colors.dart';
+import 'package:corridorshare/core/utils/format_bdt.dart';
 import 'package:corridorshare/features/auth/domain/entities/auth_user.dart';
 import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
 import 'package:corridorshare/features/wallet/domain/entities/wallet.dart';
+import 'package:corridorshare/features/wallet/domain/entities/wallet_transaction.dart';
 import 'package:corridorshare/features/wallet/domain/entities/wallet_transaction_type.dart';
 import 'package:corridorshare/features/wallet/presentation/providers/wallet_providers.dart';
 import 'package:corridorshare/features/wallet/presentation/widgets/top_up_dialog.dart';
@@ -128,7 +131,7 @@ class _WalletPageState extends ConsumerState<WalletPage> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  error.toString().replaceFirst('Exception: ', ''),
+                  error is Failure ? error.message : 'Please try again.',
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 16),
@@ -150,9 +153,7 @@ class _WalletPageState extends ConsumerState<WalletPage> {
     Wallet wallet,
     String activeUserId,
   ) {
-    final balanceInt = wallet.balance.toInt();
-    final escrowInt = wallet.escrowBalance.toInt();
-    final displayBalance = balanceInt;
+    final busy = ref.watch(walletActionControllerProvider).isLoading;
 
     // Build unified transactions list
     final allTransactions = _getCombinedTransactions(wallet);
@@ -224,7 +225,7 @@ class _WalletPageState extends ConsumerState<WalletPage> {
 
               // Big Balance Amount
               Text(
-                '৳${_formatNumber(displayBalance)}',
+                formatBdt(wallet.balance),
                 key: const Key('walletBalanceDisplay'),
                 style: const TextStyle(
                   fontSize: 40,
@@ -263,7 +264,7 @@ class _WalletPageState extends ConsumerState<WalletPage> {
                     ),
                     const Spacer(),
                     Text(
-                      '৳${_formatNumber(escrowInt)}',
+                      formatBdt(wallet.escrowBalance),
                       key: const Key('walletEscrowDisplay'),
                       style: const TextStyle(
                         fontSize: 15,
@@ -284,7 +285,9 @@ class _WalletPageState extends ConsumerState<WalletPage> {
                       height: 46,
                       child: FilledButton(
                         key: const Key('openTopUpDialogButton'),
-                        onPressed: () => _openTopUp(context, activeUserId),
+                        onPressed: busy
+                            ? null
+                            : () => _openTopUp(context, activeUserId),
                         style: FilledButton.styleFrom(
                           backgroundColor: AppColors.limeAccent,
                           foregroundColor: AppColors.darkCharcoal,
@@ -309,7 +312,11 @@ class _WalletPageState extends ConsumerState<WalletPage> {
                       height: 46,
                       child: OutlinedButton(
                         key: const Key('withdrawSimulatedButton'),
-                        onPressed: () => _openWithdraw(context, displayBalance),
+                        onPressed: busy ||
+                                wallet.balance <= 0 ||
+                                activeUserId.isEmpty
+                            ? null
+                            : () => _openWithdraw(wallet),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: Colors.white,
                           side: const BorderSide(
@@ -424,8 +431,8 @@ class _WalletPageState extends ConsumerState<WalletPage> {
     );
   }
 
-  void _openWithdraw(BuildContext context, int availableBalance) {
-    showModalBottomSheet<void>(
+  Future<void> _openWithdraw(Wallet wallet) async {
+    final confirmed = await showModalBottomSheet<bool>(
       context: context,
       backgroundColor: AppColors.warmIvory,
       shape: const RoundedRectangleBorder(
@@ -464,7 +471,7 @@ class _WalletPageState extends ConsumerState<WalletPage> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Available demo balance: ৳${_formatNumber(availableBalance)}. This simulation returns test funds to the sandbox gateway.',
+                'Remove ${formatBdt(wallet.balance)} from your demo balance? No real money will be transferred.',
                 style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
@@ -483,26 +490,7 @@ class _WalletPageState extends ConsumerState<WalletPage> {
                       borderRadius: BorderRadius.circular(24),
                     ),
                   ),
-                  onPressed: () async {
-                    Navigator.of(context).pop();
-                    final user = ref.read(currentUserProvider);
-                    final activeUserId = user?.id ?? '';
-                    if (availableBalance > 0 && activeUserId.isNotEmpty) {
-                      await ref
-                          .read(walletActionControllerProvider.notifier)
-                          .withdraw(
-                            userId: activeUserId,
-                            amount: availableBalance.toDouble(),
-                          );
-                    }
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Simulated withdrawal request recorded.'),
-                        ),
-                      );
-                    }
-                  },
+                  onPressed: () => Navigator.of(context).pop(true),
                   child: const Text(
                     'Confirm Simulated Payout',
                     style: TextStyle(fontWeight: FontWeight.w800),
@@ -514,15 +502,26 @@ class _WalletPageState extends ConsumerState<WalletPage> {
         );
       },
     );
-  }
-
-  static String _formatNumber(int amount) {
-    if (amount >= 1000) {
-      final thousands = amount ~/ 1000;
-      final remainder = (amount % 1000).toString().padLeft(3, '0');
-      return '$thousands,$remainder';
+    if (!mounted || confirmed != true) return;
+    final success = await ref
+        .read(walletActionControllerProvider.notifier)
+        .withdraw(userId: wallet.userId, amount: wallet.balance);
+    if (!mounted) return;
+    final error = ref.read(walletActionControllerProvider).error;
+    if (!success) {
+      ref.invalidate(userWalletProvider(wallet.userId));
     }
-    return amount.toString();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          success
+              ? 'Simulated withdrawal request recorded.'
+              : error is Failure
+                  ? error.message
+                  : 'Could not withdraw demo funds.',
+        ),
+      ),
+    );
   }
 
   List<_DisplayTransaction> _getCombinedTransactions(Wallet wallet) {
@@ -531,24 +530,26 @@ class _WalletPageState extends ConsumerState<WalletPage> {
     // Live wallet transactions only - no hardcoded mockup injection
     for (final tx in wallet.transactions) {
       list.add(_DisplayTransaction(
-        title: _titleFromType(tx.type, tx.description),
+        title: _titleFor(tx),
         subtitle: tx.description.isNotEmpty ? tx.description : 'Demo funds',
         dateText: DateFormat('d MMM').format(tx.createdAt),
-        amount: tx.amount.toInt(),
-        isInflow: tx.type.isCredit &&
-            !tx.description.toLowerCase().contains('release'),
-        iconType: _iconTypeFromType(tx.type),
+        amount: tx.amount,
+        isInflow: tx.isCredit,
+        iconType: tx.isCredit
+            ? _TxIconType.earning
+            : tx.type == WalletTransactionType.escrowHold
+                ? _TxIconType.escrowHold
+                : _TxIconType.release,
       ));
     }
 
     return list;
   }
 
-  static String _titleFromType(WalletTransactionType type, [String description = '']) {
-    if (description.toLowerCase().contains('release')) {
-      return 'Release';
-    }
-    switch (type) {
+  static String _titleFor(WalletTransaction tx) {
+    if (tx.isWithdrawal) return 'Withdrawal';
+    if (tx.isSenderRelease) return 'Release';
+    switch (tx.type) {
       case WalletTransactionType.topUp:
         return 'Top-up';
       case WalletTransactionType.escrowHold:
@@ -559,26 +560,11 @@ class _WalletPageState extends ConsumerState<WalletPage> {
         return 'Refund';
     }
   }
-
-  static _TxIconType _iconTypeFromType(WalletTransactionType type) {
-    switch (type) {
-      case WalletTransactionType.topUp:
-        return _TxIconType.topUp;
-      case WalletTransactionType.escrowHold:
-        return _TxIconType.escrowHold;
-      case WalletTransactionType.escrowRelease:
-        return _TxIconType.release;
-      case WalletTransactionType.refund:
-        return _TxIconType.refund;
-    }
-  }
 }
 
 enum _TxIconType {
   earning,
   escrowHold,
-  topUp,
-  refund,
   release,
 }
 
@@ -595,7 +581,7 @@ class _DisplayTransaction {
   final String title;
   final String subtitle;
   final String dateText;
-  final int amount;
+  final double amount;
   final bool isInflow;
   final _TxIconType iconType;
 }
@@ -649,8 +635,6 @@ class _TransactionTile extends StatelessWidget {
 
     switch (item.iconType) {
       case _TxIconType.earning:
-      case _TxIconType.topUp:
-      case _TxIconType.refund:
         iconBgColor = AppColors.limeAccent;
         iconColor = AppColors.darkCharcoal;
         iconData = Icons.south_west;
@@ -664,11 +648,7 @@ class _TransactionTile extends StatelessWidget {
         iconData = Icons.north_east;
     }
 
-    final formattedAmt = item.amount >= 1000
-        ? '${item.amount ~/ 1000},${(item.amount % 1000).toString().padLeft(3, '0')}'
-        : item.amount.toString();
-
-    final prefix = item.isInflow ? '+৳' : '-৳';
+    final prefix = item.isInflow ? '+' : '-';
 
     return ListTile(
       leading: Container(
@@ -698,7 +678,7 @@ class _TransactionTile extends StatelessWidget {
         ),
       ),
       trailing: Text(
-        '$prefix$formattedAmt',
+        '$prefix${formatBdt(item.amount)}',
         style: const TextStyle(
           fontSize: 15,
           fontWeight: FontWeight.w800,

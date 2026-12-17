@@ -9,7 +9,8 @@ command was run and its result observed.
 
 | Area | State | Evidence |
 | --- | --- | --- |
-| Build from a fresh clone | Works | `flutter analyze`: no issues. `flutter test`: 387 pass, with only the placeholder `.env` |
+| Build from a fresh clone | Works | CI copies `.env.example` to `.env` before running `flutter analyze` and `flutter test` |
+| Log trip & offer | Uses the saved trip and offer IDs for the chat | Widget test against fake Firestore from the parcel sheet through confirmation and chat navigation |
 | Chat (send, receive, list, unread, hide) | Real-time on Firestore | 19 data-source tests; 12 security-rule tests on the Firestore emulator; the same write and read sequence succeeded against the live project using two test accounts |
 | Offers (propose, counter, accept, reject) | Server-backed, transactional | 8 data-source tests |
 | Agreement (offer, parcel, trip and delivery change in one transaction) | Atomic, enforced by the security rules | 14 data-source tests; 8 security-rule tests on the emulator. Not run against the live project |
@@ -112,8 +113,9 @@ These are real limitations of the current app, in rough order of impact.
    checked by the app only, a deal can be agreed without credit, and its
    traveller is credited on delivery all the same. Each person's entries are
    written by their own phone, at the latest when they open the wallet.
-   "Withdraw" reports success whatever happened. On the Linux desktop build
-   (REST) the wallet and reviews are still in memory.
+   The deal timeline shows delivery progress, not payment confirmation.
+   Check the demo wallet ledger for recorded transactions. On the Linux
+   desktop build (REST) the wallet and reviews are still in memory.
 3. **Ratings shown are not computed from reviews.** Reviews are stored in
    Firestore and their average is shown above the review list, but the rating
    on a profile is the stored `ratingAvg` (5.0 for everyone, nothing updates
