@@ -10,6 +10,15 @@ on:
       - 'corridorshare/**'
       - '.github/workflows/corridorshare-ci.yml'
 
+concurrency:
+  group: corridorshare-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Pinned to the version the app is developed against (corridorshare/.metadata).
+  # An unpinned "stable" channel picks up framework deprecations and breaks analysis.
+  FLUTTER_VERSION: '3.44.6'
+
 jobs:
   verify:
     name: Lint, Test & Coverage
@@ -24,8 +33,14 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+
+      # `.env` is a bundled asset and is not committed, so the build needs a
+      # placeholder. Uploads are simply unconfigured in CI.
+      - name: Create placeholder .env
+        run: cp .env.example .env
 
       - name: Install dependencies
         run: flutter pub get
@@ -35,3 +50,66 @@ jobs:
 
       - name: Run unit & widget test suite with coverage
         run: flutter test --coverage
+
+  rules:
+    name: Firestore security rules
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: corridorshare/rules-test
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: corridorshare/rules-test/package-lock.json
+
+      - name: Set up Java (Firestore emulator)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run rules tests on the Firestore emulator
+        run: npm test
+
+  android:
+    name: Android build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: corridorshare
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Create placeholder .env
+        run: cp .env.example .env
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      # Signed with the debug key (no key.properties in CI). This proves the
+      # release configuration compiles; it is not a publishable artifact.
+      - name: Build release APK
+        run: flutter build apk --release --target-platform android-arm64
