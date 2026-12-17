@@ -177,6 +177,8 @@ class _ChatConversationPageState extends ConsumerState<ChatConversationPage> {
             decoration: InputDecoration(
               labelText: l10n.offerPrice,
               prefixText: '৳ ',
+              filled: true,
+              fillColor: Colors.white,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
@@ -1218,6 +1220,7 @@ class _MessageInputBar extends StatelessWidget {
               child: TextField(
                 key: const Key('chatInputField'),
                 controller: controller,
+                cursorColor: AppColors.darkCharcoal,
                 style: const TextStyle(
                   fontSize: 15,
                   color: AppColors.darkCharcoal,
@@ -1230,6 +1233,8 @@ class _MessageInputBar extends StatelessWidget {
                     fontWeight: FontWeight.w500,
                   ),
                   border: InputBorder.none,
+                  filled: false,
+                  fillColor: Colors.transparent,
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 18,
                     vertical: 12,

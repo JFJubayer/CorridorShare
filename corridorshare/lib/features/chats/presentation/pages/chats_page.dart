@@ -136,7 +136,7 @@ class _ChatsPageState extends ConsumerState<ChatsPage> {
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: Container(
                     decoration: BoxDecoration(
-                      color: AppColors.warmIvory,
+                      color: Colors.white,
                       borderRadius: BorderRadius.circular(30),
                       border: Border.all(
                         color: AppColors.cardBorder,
@@ -144,7 +144,9 @@ class _ChatsPageState extends ConsumerState<ChatsPage> {
                       ),
                     ),
                     child: TextField(
+                      key: const Key('chatsSearchField'),
                       controller: _searchController,
+                      cursorColor: AppColors.darkCharcoal,
                       style: const TextStyle(
                         fontSize: 15,
                         color: AppColors.darkCharcoal,
@@ -162,6 +164,8 @@ class _ChatsPageState extends ConsumerState<ChatsPage> {
                           size: 22,
                         ),
                         border: InputBorder.none,
+                        filled: false,
+                        fillColor: Colors.transparent,
                         contentPadding: EdgeInsets.symmetric(
                           horizontal: 16,
                           vertical: 14,

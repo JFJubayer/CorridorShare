@@ -41,6 +41,8 @@ class _DealsPageState extends ConsumerState<DealsPage> {
 
   int _focusedIndex = 0;
   String? _errorMessage;
+  String? _selectedDealId;
+  String? _selectedRoleTab;
 
   @override
   void initState() {
@@ -246,15 +248,20 @@ class _DealsPageState extends ConsumerState<DealsPage> {
     final actionState = ref.watch(deliveryActionControllerProvider);
     final isSubmitting = actionState.isLoading;
 
-    // Resolve Delivery from dealId (deliveryId or parcelId) or currentUser's deliveries
+    // Resolve Delivery when a specific dealId is passed or selected
+    final activeDealId = (widget.dealId != null && widget.dealId!.isNotEmpty)
+        ? widget.dealId!
+        : _selectedDealId;
+
     AsyncValue<Delivery?> resolvedDeliveryAsync;
-    if (widget.dealId != null && widget.dealId!.isNotEmpty) {
-      final byIdAsync = ref.watch(deliveryByIdProvider(widget.dealId!));
+    AsyncValue<List<Delivery>>? userDealsListAsync;
+    if (activeDealId != null && activeDealId.isNotEmpty) {
+      final byIdAsync = ref.watch(deliveryByIdProvider(activeDealId));
       if (byIdAsync.hasValue && byIdAsync.value != null) {
         resolvedDeliveryAsync = AsyncValue.data(byIdAsync.value);
       } else if (byIdAsync.hasError) {
         final byParcelAsync =
-            ref.watch(deliveryForParcelProvider(widget.dealId!));
+            ref.watch(deliveryForParcelProvider(activeDealId));
         resolvedDeliveryAsync = byParcelAsync.when(
           data: (d) => AsyncValue.data(d),
           loading: () => const AsyncValue.loading(),
@@ -264,16 +271,8 @@ class _DealsPageState extends ConsumerState<DealsPage> {
         resolvedDeliveryAsync = const AsyncValue.loading();
       }
     } else if (currentUser != null && currentUser.id.isNotEmpty) {
-      final listAsync = ref.watch(userDeliveriesProvider(currentUser.id));
-      resolvedDeliveryAsync = listAsync.when(
-        data: (list) {
-          if (list.isEmpty) return const AsyncValue.data(null);
-          final active = list.where((d) => !d.status.isTerminal).toList();
-          return AsyncValue.data(active.isNotEmpty ? active.first : list.first);
-        },
-        loading: () => const AsyncValue.loading(),
-        error: (e, st) => AsyncValue.error(e, st),
-      );
+      userDealsListAsync = ref.watch(userDeliveriesProvider(currentUser.id));
+      resolvedDeliveryAsync = const AsyncValue.data(null);
     } else {
       resolvedDeliveryAsync = const AsyncValue.data(null);
     }
@@ -295,7 +294,12 @@ class _DealsPageState extends ConsumerState<DealsPage> {
                       color: darkCharcoal,
                     ),
                     onPressed: () {
-                      if (context.canPop()) {
+                      if (widget.dealId == null && _selectedDealId != null) {
+                        setState(() {
+                          _selectedDealId = null;
+                          _errorMessage = null;
+                        });
+                      } else if (context.canPop()) {
                         context.pop();
                       } else {
                         context.go(AppRoutes.home);
@@ -303,9 +307,9 @@ class _DealsPageState extends ConsumerState<DealsPage> {
                     },
                   ),
                   const SizedBox(width: 4),
-                  const Text(
-                    'Deal status',
-                    style: TextStyle(
+                  Text(
+                    activeDealId != null ? 'Deal status' : 'Deals',
+                    style: const TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.w800,
                       color: darkCharcoal,
@@ -318,57 +322,347 @@ class _DealsPageState extends ConsumerState<DealsPage> {
 
             // Body
             Expanded(
-              child: resolvedDeliveryAsync.when(
-                loading: () => const Center(
-                  child: CircularProgressIndicator(color: darkCharcoal),
-                ),
-                error: (_, _) => _EmptyDealState(
-                  onBack: () {
-                    if (context.canPop()) {
-                      context.pop();
-                    } else {
-                      context.go(AppRoutes.home);
-                    }
-                  },
-                ),
-                data: (delivery) {
-                  if (delivery == null) {
-                    return _EmptyDealState(
-                      onBack: () {
-                        if (context.canPop()) {
-                          context.pop();
-                        } else {
-                          context.go(AppRoutes.home);
+              child: userDealsListAsync != null
+                  ? userDealsListAsync.when(
+                      loading: () => const Center(
+                        child: CircularProgressIndicator(color: darkCharcoal),
+                      ),
+                      error: (_, _) => _EmptyDealState(
+                        onBack: () {
+                          if (context.canPop()) {
+                            context.pop();
+                          } else {
+                            context.go(AppRoutes.home);
+                          }
+                        },
+                      ),
+                      data: (deliveries) {
+                        if (deliveries.isEmpty) {
+                          return _EmptyDealState(
+                            onBack: () {
+                              if (context.canPop()) {
+                                context.pop();
+                              } else {
+                                context.go(AppRoutes.home);
+                              }
+                            },
+                          );
                         }
+                        return _buildDealsListOverview(
+                          context: context,
+                          deliveries: deliveries,
+                          currentUserId: currentUser!.id,
+                        );
                       },
-                    );
-                  }
+                    )
+                  : resolvedDeliveryAsync.when(
+                      loading: () => const Center(
+                        child: CircularProgressIndicator(color: darkCharcoal),
+                      ),
+                      error: (_, _) => _EmptyDealState(
+                        onBack: () {
+                          if (context.canPop()) {
+                            context.pop();
+                          } else {
+                            context.go(AppRoutes.home);
+                          }
+                        },
+                      ),
+                      data: (delivery) {
+                        if (delivery == null) {
+                          return _EmptyDealState(
+                            onBack: () {
+                              if (context.canPop()) {
+                                context.pop();
+                              } else {
+                                context.go(AppRoutes.home);
+                              }
+                            },
+                          );
+                        }
 
-                  final bool isCarrier;
-                  if (widget.initialRole == 'sender') {
-                    isCarrier = false;
-                  } else if (widget.initialRole == 'carrier') {
-                    isCarrier = true;
-                  } else if (currentUser != null) {
-                    isCarrier = currentUser.id == delivery.travellerId;
-                  } else {
-                    isCarrier = true;
-                  }
+                        final bool isCarrier;
+                        if (widget.initialRole == 'sender') {
+                          isCarrier = false;
+                        } else if (widget.initialRole == 'carrier') {
+                          isCarrier = true;
+                        } else if (currentUser != null) {
+                          isCarrier = currentUser.id == delivery.travellerId;
+                        } else {
+                          isCarrier = true;
+                        }
 
-                  return _buildDealContent(
-                    context: context,
-                    delivery: delivery,
-                    isCarrier: isCarrier,
-                    isSubmitting: isSubmitting,
-                    currentUserId: currentUser?.id ??
-                        (isCarrier ? delivery.travellerId : delivery.senderId),
-                  );
-                },
-              ),
+                        return _buildDealContent(
+                          context: context,
+                          delivery: delivery,
+                          isCarrier: isCarrier,
+                          isSubmitting: isSubmitting,
+                          currentUserId: currentUser?.id ??
+                              (isCarrier
+                                  ? delivery.travellerId
+                                  : delivery.senderId),
+                        );
+                      },
+                    ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildDealsListOverview({
+    required BuildContext context,
+    required List<Delivery> deliveries,
+    required String currentUserId,
+  }) {
+    const darkCharcoal = Color(0xFF16211A);
+    const cardBorderColor = Color(0xFFE8E6DB);
+    const limeAccent = Color(0xFFCFE02C);
+
+    final carryingDeals =
+        deliveries.where((d) => d.travellerId == currentUserId).toList();
+    final sendingDeals =
+        deliveries.where((d) => d.senderId == currentUserId).toList();
+
+    final effectiveTab = _selectedRoleTab ??
+        (widget.initialRole == 'sender'
+            ? 'sender'
+            : (carryingDeals.isNotEmpty || widget.initialRole == 'carrier'
+                ? 'carrier'
+                : 'sender'));
+    final isCarrierTab = effectiveTab == 'carrier';
+    final visibleDeals = isCarrierTab ? carryingDeals : sendingDeals;
+
+    return Column(
+      children: <Widget>[
+        // Role Toggle: Carrying | Sending
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEBE8DC),
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: GestureDetector(
+                    key: const Key('dealsTabCarrying'),
+                    onTap: () => setState(() => _selectedRoleTab = 'carrier'),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      decoration: BoxDecoration(
+                        color: isCarrierTab ? darkCharcoal : Colors.transparent,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        'Carrying (${carryingDeals.length})',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: isCarrierTab ? Colors.white : darkCharcoal,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: GestureDetector(
+                    key: const Key('dealsTabSending'),
+                    onTap: () => setState(() => _selectedRoleTab = 'sender'),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      decoration: BoxDecoration(
+                        color: !isCarrierTab ? darkCharcoal : Colors.transparent,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        'Sending (${sendingDeals.length})',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: !isCarrierTab ? Colors.white : darkCharcoal,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        Expanded(
+          child: visibleDeals.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 28),
+                    child: Text(
+                      isCarrierTab
+                          ? 'You are not carrying any parcels yet.'
+                          : 'You have no active sent parcel deals yet.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF6E786B),
+                      ),
+                    ),
+                  ),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                  itemCount: visibleDeals.length,
+                  itemBuilder: (context, index) {
+                    final deal = visibleDeals[index];
+                    final statusLabel = switch (deal.status) {
+                      DeliveryStatus.matched => 'Matched',
+                      DeliveryStatus.inTransit => 'In transit',
+                      DeliveryStatus.delivered => 'Delivered',
+                      DeliveryStatus.disputed => 'Disputed',
+                      DeliveryStatus.cancelled => 'Cancelled',
+                    };
+                    final statusBg = switch (deal.status) {
+                      DeliveryStatus.matched => limeAccent,
+                      DeliveryStatus.inTransit => darkCharcoal,
+                      DeliveryStatus.delivered => const Color(0xFFE0EDC7),
+                      DeliveryStatus.disputed => const Color(0xFFFDE4E4),
+                      DeliveryStatus.cancelled => const Color(0xFFEAE7DC),
+                    };
+                    final statusFg = switch (deal.status) {
+                      DeliveryStatus.inTransit => Colors.white,
+                      DeliveryStatus.disputed => const Color(0xFFB83A3A),
+                      DeliveryStatus.delivered => const Color(0xFF1F4E2E),
+                      _ => darkCharcoal,
+                    };
+                    final ctaLabel = isCarrierTab
+                        ? switch (deal.status) {
+                            DeliveryStatus.matched => 'Confirm pickup',
+                            DeliveryStatus.inTransit => 'Enter handover PIN',
+                            _ => 'View deal',
+                          }
+                        : 'Open deal';
+
+                    return Container(
+                      key: Key('dealListCard_${deal.id}'),
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: cardBorderColor, width: 1.2),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Row(
+                            children: <Widget>[
+                              Expanded(
+                                child: Text(
+                                  deal.parcelTitle,
+                                  style: const TextStyle(
+                                    fontSize: 16.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: darkCharcoal,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: statusBg,
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                child: Text(
+                                  statusLabel,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: statusFg,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            '${deal.fromDistrict} → ${deal.toDistrict}',
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF3D473E),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: <Widget>[
+                              Expanded(
+                                child: Text(
+                                  isCarrierTab
+                                      ? 'Sender: ${deal.senderName}'
+                                      : 'Traveller: ${deal.travellerName}',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    color: Color(0xFF6E786B),
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              Text(
+                                '৳${deal.agreedPrice.toInt()}',
+                                style: const TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w900,
+                                  color: darkCharcoal,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          SizedBox(
+                            width: double.infinity,
+                            height: 46,
+                            child: FilledButton(
+                              key: Key('openDealCard_${deal.id}'),
+                              onPressed: () {
+                                setState(() {
+                                  _selectedDealId = deal.id;
+                                  _errorMessage = null;
+                                });
+                              },
+                              style: FilledButton.styleFrom(
+                                backgroundColor: darkCharcoal,
+                                foregroundColor: Colors.white,
+                                shape: const StadiumBorder(),
+                                elevation: 0,
+                              ),
+                              child: Text(
+                                ctaLabel,
+                                style: const TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
     );
   }
 
@@ -501,20 +795,23 @@ class _DealsPageState extends ConsumerState<DealsPage> {
                               color: Color(0xFF555E52),
                             ),
                           ),
-                          const Spacer(),
-                          Text(
-                            delivery.status == DeliveryStatus.delivered
-                                ? (isCarrier
-                                    ? '৳$priceAmount released to you'
-                                    : '৳$priceAmount released')
-                                : (isCarrier
-                                    ? 'You earn ৳$priceAmount on delivery'
-                                    : '৳$priceAmount held until delivery'),
-                            style: const TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w800,
-                              color: darkCharcoal,
-                              letterSpacing: -0.2,
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              delivery.status == DeliveryStatus.delivered
+                                  ? (isCarrier
+                                      ? '৳$priceAmount released to you'
+                                      : '৳$priceAmount released')
+                                  : (isCarrier
+                                      ? 'You earn ৳$priceAmount on delivery'
+                                      : '৳$priceAmount held until delivery'),
+                              textAlign: TextAlign.end,
+                              style: const TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w800,
+                                color: darkCharcoal,
+                                letterSpacing: -0.2,
+                              ),
                             ),
                           ),
                         ],

@@ -1,6 +1,7 @@
 import 'package:corridorshare/core/di/injection.dart';
 import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
 import 'package:corridorshare/features/chats/presentation/providers/chat_providers.dart';
+import 'package:corridorshare/features/delivery/presentation/providers/delivery_providers.dart';
 import 'package:corridorshare/features/offers/domain/entities/offer.dart';
 import 'package:corridorshare/features/offers/domain/entities/offer_status.dart';
 import 'package:corridorshare/features/offers/domain/usecases/accept_offer.dart';
@@ -9,6 +10,7 @@ import 'package:corridorshare/features/offers/domain/usecases/create_offer.dart'
 import 'package:corridorshare/features/offers/domain/usecases/get_my_offers.dart';
 import 'package:corridorshare/features/offers/domain/usecases/reject_offer.dart';
 import 'package:corridorshare/features/parcels/presentation/providers/parcel_providers.dart';
+import 'package:corridorshare/features/trips/presentation/providers/trip_providers.dart';
 import 'package:corridorshare/features/wallet/presentation/providers/wallet_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -218,6 +220,10 @@ class OfferActionController extends StateNotifier<OfferActionState> {
           _ref.invalidate(parcelsFeedProvider);
           _ref.invalidate(myParcelsProvider);
           _ref.invalidate(parcelOffersProvider);
+          _ref.invalidate(userDeliveriesProvider);
+          _ref.invalidate(deliveryByIdProvider(offerId));
+          _ref.invalidate(deliveryForParcelProvider(accepted.parcelId));
+          _ref.invalidate(myTripsProvider);
 
           final priceStr = accepted.price.truncateToDouble() == accepted.price
               ? accepted.price.toInt().toString()

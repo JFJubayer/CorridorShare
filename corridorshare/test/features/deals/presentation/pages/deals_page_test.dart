@@ -4,6 +4,9 @@ import 'package:corridorshare/features/deals/presentation/pages/deals_page.dart'
 import 'package:corridorshare/features/delivery/data/datasources/in_memory_delivery_datasource.dart';
 import 'package:corridorshare/features/delivery/data/models/delivery_dto.dart';
 import 'package:corridorshare/features/delivery/presentation/providers/delivery_providers.dart';
+import 'package:corridorshare/features/offers/data/datasources/in_memory_offer_datasource.dart';
+import 'package:corridorshare/features/offers/data/models/offer_dto.dart';
+import 'package:corridorshare/features/offers/presentation/providers/offer_providers.dart';
 import 'package:corridorshare/features/parcels/data/datasources/in_memory_parcel_datasource.dart';
 import 'package:corridorshare/features/parcels/data/models/parcel_dto.dart';
 import 'package:corridorshare/features/parcels/presentation/providers/parcel_providers.dart';
@@ -67,12 +70,14 @@ Widget _buildHarness({
   String? initialRole,
   required AuthUser user,
   required InMemoryDeliveryDataSource deliveryDs,
+  InMemoryOfferDataSource? offerDs,
   InMemoryParcelDataSource? parcelDs,
   InMemoryWalletDataSource? walletDs,
 }) {
   return ProviderScope(
     overrides: <Override>[
       deliveryDataSourceProvider.overrideWithValue(deliveryDs),
+      if (offerDs != null) offerDataSourceProvider.overrideWithValue(offerDs),
       parcelDataSourceProvider.overrideWithValue(
         parcelDs ?? InMemoryParcelDataSource(initialParcels: [_makeParcelDto()]),
       ),
@@ -260,5 +265,146 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('No active deal found'), findsOneWidget);
+  });
+
+  testWidgets(
+      'traveller sees all parcels he is carrying on DealsPage and can open each deal',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(412, 915));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final now = DateTime(2026, 11, 25, 10, 0);
+    final deliveryDs = InMemoryDeliveryDataSource(
+      initialDeliveries: <DeliveryDto>[
+        _makeDeliveryDto(
+          id: 'del-carry-1',
+          parcelId: 'parcel-c1',
+          status: 'matched',
+          agreedPrice: 550.0,
+        ),
+        DeliveryDto(
+          id: 'del-carry-2',
+          parcelId: 'parcel-c2',
+          tripId: 'trip-1',
+          senderId: 'sender-2',
+          senderName: 'Rafi Mahmud',
+          travellerId: 'traveller-1',
+          travellerName: 'Kamal Hasan',
+          parcelTitle: 'Lab Documents',
+          fromDistrict: 'Dhaka',
+          toDistrict: 'Mymensingh',
+          agreedPrice: 350.0,
+          status: 'inTransit',
+          verificationPin: '7742',
+          createdAt: now.toIso8601String(),
+          updatedAt: now.toIso8601String(),
+        ),
+        DeliveryDto(
+          id: 'del-send-1',
+          parcelId: 'parcel-s1',
+          tripId: 'trip-9',
+          senderId: 'traveller-1',
+          senderName: 'Kamal Hasan',
+          travellerId: 'traveller-9',
+          travellerName: 'Nila Akter',
+          parcelTitle: 'Sent Gift Box',
+          fromDistrict: 'Dhaka',
+          toDistrict: 'Chattogram',
+          agreedPrice: 400.0,
+          status: 'matched',
+          verificationPin: '1234',
+          createdAt: now.toIso8601String(),
+          updatedAt: now.toIso8601String(),
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      _buildHarness(
+        user: _carrierUser,
+        deliveryDs: deliveryDs,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Sees Carrying (2) and Sending (1) tabs, and both parcels being carried
+    expect(find.text('Deals'), findsOneWidget);
+    expect(find.text('Carrying (2)'), findsOneWidget);
+    expect(find.text('Sending (1)'), findsOneWidget);
+    expect(find.text('Medical Kit'), findsOneWidget);
+    expect(find.text('Lab Documents'), findsOneWidget);
+    expect(find.text('Sent Gift Box'), findsNothing);
+
+    // Open the second carrying parcel deal
+    await tester.tap(find.byKey(const Key('openDealCard_del-carry-2')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Deal status'), findsOneWidget);
+    expect(find.text('Sender · Lab Documents'), findsOneWidget);
+    expect(find.text('You earn ৳350 on delivery'), findsOneWidget);
+
+    // Back returns to Deals overview list
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    expect(find.text('Carrying (2)'), findsOneWidget);
+
+    // Switch to Sending tab
+    await tester.tap(find.byKey(const Key('dealsTabSending')));
+    await tester.pumpAndSettle();
+    expect(find.text('Sent Gift Box'), findsOneWidget);
+    expect(find.text('Lab Documents'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'recovers active deal from accepted offer when delivery record is missing',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(412, 915));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final now = DateTime(2026, 11, 25, 10, 0);
+    final offerDs = InMemoryOfferDataSource(
+      seed: false,
+      initialOffers: <OfferDto>[
+        OfferDto(
+          id: 'offer-accepted-1',
+          parcelId: 'parcel-accepted-1',
+          tripId: 'trip-1',
+          senderId: 'sender-1',
+          senderName: 'Sara Hossain',
+          travellerId: 'traveller-1',
+          travellerName: 'Kamal Hasan',
+          parcelTitle: 'Important Contract',
+          fromDistrict: 'Dhaka',
+          toDistrict: 'Sylhet',
+          price: 600.0,
+          status: 'accepted',
+          lastCounterBy: 'traveller-1',
+          senderAccepted: true,
+          travellerAccepted: true,
+          createdAt: now.toIso8601String(),
+          updatedAt: now.toIso8601String(),
+        ),
+      ],
+    );
+
+    // Delivery datasource starts empty (e.g. missing persisted record)
+    final deliveryDs = InMemoryDeliveryDataSource();
+
+    // Open by parcelId -> recovers delivery from accepted offer
+    await tester.pumpWidget(
+      _buildHarness(
+        dealId: 'parcel-accepted-1',
+        user: _carrierUser,
+        deliveryDs: deliveryDs,
+        offerDs: offerDs,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('No active deal found'), findsNothing);
+    expect(find.text('Deal status'), findsOneWidget);
+    expect(find.text('Sender · Important Contract'), findsOneWidget);
+    expect(find.text('You earn ৳600 on delivery'), findsOneWidget);
   });
 }

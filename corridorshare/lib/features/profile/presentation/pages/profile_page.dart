@@ -388,6 +388,26 @@ class ProfilePage extends ConsumerWidget {
                   endIndent: 16,
                 ),
 
+                // Deals (Carrying & Sending)
+                _ProfileMenuTile(
+                  key: const Key('dealsTile'),
+                  icon: Icons.handshake_outlined,
+                  title: 'Deals',
+                  trailing: const Icon(
+                    Icons.chevron_right,
+                    color: AppColors.ticketMutedText,
+                    size: 20,
+                  ),
+                  onTap: () => context.push(AppRoutes.deals),
+                ),
+                const Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: AppColors.cardBorder,
+                  indent: 16,
+                  endIndent: 16,
+                ),
+
                 // History (Past trips & parcels)
                 _ProfileMenuTile(
                   key: const Key('historyTile'),

@@ -2,6 +2,9 @@ import 'package:corridorshare/core/presentation/widgets/nav_circle_button.dart';
 import 'package:corridorshare/core/router/app_router.dart';
 import 'package:corridorshare/core/theme/app_colors.dart';
 import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
+import 'package:corridorshare/features/delivery/domain/entities/delivery.dart';
+import 'package:corridorshare/features/delivery/domain/entities/delivery_status.dart';
+import 'package:corridorshare/features/delivery/presentation/providers/delivery_providers.dart';
 import 'package:corridorshare/features/my_posts/domain/post_history_utils.dart';
 import 'package:corridorshare/features/parcels/domain/entities/parcel.dart';
 import 'package:corridorshare/features/parcels/domain/entities/parcel_status.dart';
@@ -347,6 +350,13 @@ class _CarryingTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final myTripsAsync = ref.watch(myTripsProvider);
+    final currentUserId = ref.watch(currentUserProvider)?.id ?? '';
+    final deliveriesAsync = currentUserId.isNotEmpty
+        ? ref.watch(userDeliveriesProvider(currentUserId))
+        : const AsyncValue<List<Delivery>>.data(<Delivery>[]);
+    final carryingDeals = (deliveriesAsync.asData?.value ?? const <Delivery>[])
+        .where((d) => d.travellerId == currentUserId && !d.status.isTerminal)
+        .toList();
 
     return myTripsAsync.when(
       data: (trips) {
@@ -444,21 +454,66 @@ class _CarryingTab extends ConsumerWidget {
             ...activeTrips.map((trip) => MyTripItemCard(trip: trip)),
 
             // Section Header: CARRYING NOW
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 16, 16, 10),
-              child: Text(
-                'CARRYING NOW',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF7E867B),
-                  letterSpacing: 1.2,
-                ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: <Widget>[
+                  const Text(
+                    'CARRYING NOW',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF7E867B),
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => context.push('${AppRoutes.deals}?role=carrier'),
+                    child: const Text(
+                      'View all deals',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.darkCharcoal,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
 
-            // Active Carrying Card matching Screenshot 1
-            const CarryingNowCard(),
+            if (carryingDeals.isEmpty)
+              Container(
+                margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: AppColors.cardBorder, width: 1.2),
+                ),
+                child: const Text(
+                  'No active parcels assigned to your trips yet.',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.ticketMutedText,
+                  ),
+                ),
+              )
+            else
+              ...carryingDeals.map(
+                (d) => CarryingNowCard(
+                  title: d.parcelTitle,
+                  route: '${d.fromDistrict} → ${d.toDistrict} · ${DateFormat('EEE d MMM').format(d.createdAt)}',
+                  recipient: 'From ${d.senderName}',
+                  price: d.agreedPrice,
+                  deliveryId: d.id,
+                  statusLabel: d.status == DeliveryStatus.inTransit
+                      ? 'In transit'
+                      : 'Matched',
+                ),
+              ),
           ],
         );
       },

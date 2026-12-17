@@ -1,3 +1,4 @@
+import 'package:corridorshare/core/theme/app_theme.dart';
 import 'package:corridorshare/features/auth/domain/entities/auth_user.dart';
 import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
 import 'package:corridorshare/features/chats/data/datasources/in_memory_chat_datasource.dart';
@@ -142,5 +143,59 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Rafi Mahmud'), findsNothing);
+  });
+
+  testWidgets('search bar has white background and unfilled TextField under dark theme',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(412, 915));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final offerDs = InMemoryOfferDataSource(seed: true);
+    final chatDs = InMemoryChatDataSource(offerDataSource: offerDs, seed: true);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          offerDataSourceProvider.overrideWithValue(offerDs),
+          chatDataSourceProvider.overrideWithValue(chatDs),
+          currentUserProvider.overrideWithValue(
+            const AuthUser(
+              id: 'sender-1',
+              phone: '+8801700000000',
+              name: 'Tania',
+              verified: true,
+              ratingAvg: 5.0,
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          locale: const Locale('en'),
+          localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const ChatsPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final searchField = tester.widget<TextField>(
+      find.byKey(const Key('chatsSearchField')),
+    );
+    expect(searchField.decoration?.filled, isFalse);
+    expect(searchField.decoration?.fillColor, Colors.transparent);
+
+    final container = tester.widget<Container>(
+      find.ancestor(
+        of: find.byKey(const Key('chatsSearchField')),
+        matching: find.byType(Container),
+      ).first,
+    );
+    expect((container.decoration as BoxDecoration?)?.color, Colors.white);
   });
 }

@@ -9,6 +9,7 @@ class CarryingNowCard extends StatelessWidget {
     this.recipient = 'For Tania Rahman',
     this.price = 300,
     this.deliveryId = 'delivery-carrying-1',
+    this.statusLabel = 'In transit',
     super.key,
   });
 
@@ -17,6 +18,7 @@ class CarryingNowCard extends StatelessWidget {
   final String recipient;
   final double price;
   final String deliveryId;
+  final String statusLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -52,9 +54,9 @@ class CarryingNowCard extends StatelessWidget {
                   color: const Color(0xFF16211A),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: const Text(
-                  'In transit',
-                  style: TextStyle(
+                child: Text(
+                  statusLabel,
+                  style: const TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
                     color: Colors.white,

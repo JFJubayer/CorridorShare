@@ -12,12 +12,14 @@ import 'package:corridorshare/features/auth/data/datasources/firebase_auth_datas
 import 'package:corridorshare/features/auth/data/datasources/rest_auth_datasource.dart';
 import 'package:corridorshare/features/auth/data/repositories/auth_repository_impl.dart';
 import 'package:corridorshare/features/auth/domain/repositories/auth_repository.dart';
+import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
 import 'package:corridorshare/features/chats/data/datasources/chat_datasource.dart';
 import 'package:corridorshare/features/chats/data/datasources/firestore_chat_datasource.dart';
 import 'package:corridorshare/features/chats/data/datasources/in_memory_chat_datasource.dart';
 import 'package:corridorshare/features/chats/data/repositories/chat_repository_impl.dart';
 import 'package:corridorshare/features/chats/domain/repositories/chat_repository.dart';
 import 'package:corridorshare/features/delivery/data/datasources/delivery_datasource.dart';
+import 'package:corridorshare/features/delivery/data/datasources/firestore_delivery_datasource.dart';
 import 'package:corridorshare/features/delivery/data/datasources/in_memory_delivery_datasource.dart';
 import 'package:corridorshare/features/delivery/data/repositories/delivery_repository_impl.dart';
 import 'package:corridorshare/features/delivery/domain/repositories/delivery_repository.dart';
@@ -117,6 +119,11 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
 
 // --- Delivery ---
 final deliveryDataSourceProvider = Provider<DeliveryDataSource>((ref) {
+  if (FirebaseBootstrap.isEnabled || Firebase.apps.isNotEmpty) {
+    return FirestoreDeliveryDataSource(
+      currentUserIdGetter: () => ref.read(currentUserProvider)?.id,
+    );
+  }
   return InMemoryDeliveryDataSource();
 });
 
