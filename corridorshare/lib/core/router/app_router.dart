@@ -86,6 +86,11 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
         return AppRoutes.home;
       }
 
+      if (state.matchedLocation.startsWith(AppRoutes.admin) &&
+          ref.read(isAdminProvider).asData?.value != true) {
+        return AppRoutes.home;
+      }
+
       return null;
     },
     routes: <RouteBase>[

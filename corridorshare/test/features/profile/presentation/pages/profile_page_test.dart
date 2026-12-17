@@ -16,6 +16,7 @@ import 'package:go_router/go_router.dart';
 Widget _buildHarness({
   InMemoryWalletDataSource? walletDataSource,
   AuthUser? user,
+  bool isAdmin = false,
 }) {
   final router = GoRouter(
     initialLocation: '/profile',
@@ -37,6 +38,7 @@ Widget _buildHarness({
 
   return ProviderScope(
     overrides: <Override>[
+      isAdminProvider.overrideWith((ref) async => isAdmin),
       if (walletDataSource != null)
         walletDataSourceProvider.overrideWithValue(walletDataSource),
       currentUserProvider.overrideWithValue(
@@ -103,6 +105,19 @@ void main() {
     expect(find.byKey(const Key('languagePickerTile')), findsOneWidget);
     expect(find.byKey(const Key('helpTile')), findsOneWidget);
     expect(find.byKey(const Key('signOutTile')), findsOneWidget);
+  });
+
+  testWidgets('Help sheet does not offer the Admin Dashboard to regular users',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(_buildHarness());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('helpTile')));
+    await tester.pumpAndSettle();
+    expect(find.text('Support Hotline'), findsOneWidget);
+    expect(find.byKey(const Key('adminDashboardTile')), findsNothing);
   });
 
   testWidgets('tapping wallet tile navigates to WalletPage with top-up and adds funds',
@@ -189,12 +204,12 @@ void main() {
     expect(find.text('Profile'), findsOneWidget);
   });
 
-  testWidgets('tapping Help tile opens Help sheet with admin dashboard link',
+  testWidgets('Help sheet offers the Admin Dashboard to an admin',
       (WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 1600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    await tester.pumpWidget(_buildHarness());
+    await tester.pumpWidget(_buildHarness(isAdmin: true));
     await tester.pumpAndSettle();
 
     // Tap Help tile

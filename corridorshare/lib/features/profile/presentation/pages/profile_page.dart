@@ -17,6 +17,8 @@ class ProfilePage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Resolved here so the answer is ready when the help sheet opens.
+    ref.watch(isAdminProvider);
     final AppLocalizations l10n = AppLocalizations.of(context);
     final Locale currentLocale = ref.watch(localeControllerProvider);
     final AuthUser? user = ref.watch(currentUserProvider);
@@ -26,8 +28,8 @@ class ProfilePage extends ConsumerWidget {
     final String displayName = user != null && user.name.isNotEmpty
         ? user.name
         : (user != null && user.email.isNotEmpty
-            ? user.email.split('@').first
-            : 'Tania Rahman');
+              ? user.email.split('@').first
+              : 'Tania Rahman');
 
     final String displayContact = _formatContact(user);
 
@@ -209,8 +211,8 @@ class ProfilePage extends ConsumerWidget {
                                 fontSize: 11,
                                 fontWeight: FontWeight.w800,
                                 color: isVerified
-                                  ? AppColors.darkCharcoal
-                                  : AppColors.ticketMutedText,
+                                    ? AppColors.darkCharcoal
+                                    : AppColors.ticketMutedText,
                               ),
                             ),
                           ],
@@ -236,8 +238,10 @@ class ProfilePage extends ConsumerWidget {
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(20),
-                      border:
-                          Border.all(color: AppColors.cardBorder, width: 1.2),
+                      border: Border.all(
+                        color: AppColors.cardBorder,
+                        width: 1.2,
+                      ),
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -286,8 +290,10 @@ class ProfilePage extends ConsumerWidget {
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(20),
-                      border:
-                          Border.all(color: AppColors.cardBorder, width: 1.2),
+                      border: Border.all(
+                        color: AppColors.cardBorder,
+                        width: 1.2,
+                      ),
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -325,8 +331,10 @@ class ProfilePage extends ConsumerWidget {
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(20),
-                      border:
-                          Border.all(color: AppColors.cardBorder, width: 1.2),
+                      border: Border.all(
+                        color: AppColors.cardBorder,
+                        width: 1.2,
+                      ),
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -507,7 +515,10 @@ class ProfilePage extends ConsumerWidget {
                     color: AppColors.ticketMutedText,
                     size: 20,
                   ),
-                  onTap: () => _showHelpSheet(context),
+                  onTap: () => _showHelpSheet(
+                    context,
+                    isAdmin: ref.read(isAdminProvider).asData?.value ?? false,
+                  ),
                 ),
                 const Divider(
                   height: 1,
@@ -625,7 +636,7 @@ class ProfilePage extends ConsumerWidget {
     );
   }
 
-  void _showHelpSheet(BuildContext context) {
+  void _showHelpSheet(BuildContext context, {required bool isAdmin}) {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -698,27 +709,28 @@ class ProfilePage extends ConsumerWidget {
                 ),
                 subtitle: Text('support@corridorshare.com'),
               ),
-              ListTile(
-                key: const Key('adminDashboardTile'),
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(
-                  Icons.admin_panel_settings_outlined,
-                  color: AppColors.darkCharcoal,
+              if (isAdmin)
+                ListTile(
+                  key: const Key('adminDashboardTile'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(
+                    Icons.admin_panel_settings_outlined,
+                    color: AppColors.darkCharcoal,
+                  ),
+                  title: const Text(
+                    'Admin Dashboard',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                  ),
+                  subtitle: const Text('Platform health and dispute queue'),
+                  trailing: const Icon(
+                    Icons.chevron_right,
+                    color: AppColors.ticketMutedText,
+                  ),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    context.push(AppRoutes.admin);
+                  },
                 ),
-                title: const Text(
-                  'Admin Dashboard',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-                ),
-                subtitle: const Text('Platform health and dispute queue'),
-                trailing: const Icon(
-                  Icons.chevron_right,
-                  color: AppColors.ticketMutedText,
-                ),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  context.push(AppRoutes.admin);
-                },
-              ),
             ],
           ),
         );
