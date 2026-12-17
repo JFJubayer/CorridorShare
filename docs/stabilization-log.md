@@ -1,5 +1,14 @@
 # CorridorShare Stabilization Log
 
+> **Status correction (December 2026).** Several rows below are marked
+> RESOLVED because the code exists, not because it is live. As of this note:
+> the Cloud Functions in `functions/src/index.ts` are **not deployed** and the
+> app does not call them; wallet, reviews and admin data are in-memory only;
+> and the security rules in this repository were **not** the ones deployed
+> (any signed-in user could read every conversation on the live project).
+> The measured state and the remaining work are in
+> [production_readiness.md](../corridorshare/docs/production_readiness.md).
+
 ## 1. Rule-Status Matrix (Part 1 vs Current Codebase)
 
 | Rule ID | Rule Summary | Spec Section | Where Implemented | Status | Findings & Deviations |
