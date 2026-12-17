@@ -325,6 +325,55 @@ class AppLocalizationsEn extends AppLocalizations {
   String get confirmPickupAction => 'Confirm Pickup Handover';
 
   @override
+  String get pickupPhotoEmptyHint =>
+      'Take a photo of the parcel as you receive it';
+
+  @override
+  String get pickupPhotoRequiredHint =>
+      'Add a photo of the parcel to confirm pickup. It is your proof of what you received if there is a dispute.';
+
+  @override
+  String get pickupPhotoUploading => 'Uploading photo…';
+
+  @override
+  String get pickupPhotoUploadFailed =>
+      'Could not upload the photo. Please try again.';
+
+  @override
+  String get pickupConfirmFailed =>
+      'Could not confirm pickup. Please try again.';
+
+  @override
+  String get photoTakeAction => 'Take photo';
+
+  @override
+  String get photoChooseAction => 'Choose photo';
+
+  @override
+  String get photoRetakeAction => 'Retake';
+
+  @override
+  String get photoChooseAnotherAction => 'Choose another';
+
+  @override
+  String get photoRemoveAction => 'Remove photo';
+
+  @override
+  String get photoPickFailed => 'Could not get the photo. Please try again.';
+
+  @override
+  String get photoPreviewUnavailable => 'This photo cannot be previewed';
+
+  @override
+  String get photoLoadFailed => 'Photo could not be loaded';
+
+  @override
+  String get photoViewAction => 'View photo';
+
+  @override
+  String get photoCloseAction => 'Close';
+
+  @override
   String get recipientHandoverPinLabel => 'Recipient Delivery PIN';
 
   @override

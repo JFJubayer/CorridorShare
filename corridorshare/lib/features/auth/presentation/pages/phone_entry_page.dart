@@ -5,6 +5,7 @@ import 'package:corridorshare/core/utils/result.dart';
 import 'package:corridorshare/features/auth/domain/entities/auth_user.dart';
 import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
 import 'package:corridorshare/l10n/generated/app_localizations.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -24,6 +25,9 @@ class PhoneEntryPage extends ConsumerStatefulWidget {
 }
 
 class _PhoneEntryPageState extends ConsumerState<PhoneEntryPage> {
+  /// Google, Apple and Facebook sign-in are not implemented yet.
+  static const bool _socialSignInAvailable = false;
+
   final TextEditingController _identifierController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _confirmPasswordController =
@@ -269,8 +273,8 @@ class _PhoneEntryPageState extends ConsumerState<PhoneEntryPage> {
               // Subtitle
               Text(
                 _isSignUp
-                    ? 'Sign up to get started with your dashboard.'
-                    : 'Explore a modern experience built for speed and simplicity.',
+                    ? 'Create an account to send a parcel or to carry one on your trip.'
+                    : 'Send a parcel with someone already travelling your way, or earn by carrying one.',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontSize: 14,
@@ -547,6 +551,9 @@ class _PhoneEntryPageState extends ConsumerState<PhoneEntryPage> {
               ),
               const SizedBox(height: 24),
 
+              // Shown only once a provider is actually wired up: a button that
+              // answers "coming soon" is a dead end on the first screen.
+              if (_socialSignInAvailable) ...<Widget>[
               // Divider "─── Or ───"
               _buildOrDivider(),
               const SizedBox(height: 20),
@@ -604,6 +611,7 @@ class _PhoneEntryPageState extends ConsumerState<PhoneEntryPage> {
                     ),
                   ],
                 ),
+              ],
               ],
 
               const SizedBox(height: 24),
@@ -675,8 +683,9 @@ class _PhoneEntryPageState extends ConsumerState<PhoneEntryPage> {
                 ),
               ],
 
-              // Registered Demo Accounts Banner (Quick testing access)
-              if (!_isSignUp) ...<Widget>[
+              // Demo account shortcuts for development only. Release builds
+              // must never show credentials on the sign-in screen.
+              if (!_isSignUp && !kReleaseMode) ...<Widget>[
                 const SizedBox(height: 16),
                 Container(
                   padding: const EdgeInsets.all(14),

@@ -1,43 +1,46 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:corridorshare/core/errors/failure.dart';
-import 'package:corridorshare/core/firebase/firestore_rest_service.dart';
 import 'package:corridorshare/features/trips/data/datasources/trip_datasource.dart';
 import 'package:corridorshare/features/trips/data/models/trip_dto.dart';
-import 'package:firebase_core/firebase_core.dart';
 
+/// Trips stored in Cloud Firestore (`trips/{tripId}`).
+///
+/// Every read comes from the server and every change to an existing trip runs
+/// in a transaction. Nothing is cached or seeded, and failures are thrown as
+/// [Failure].
 class FirestoreTripDataSource implements TripDataSource {
   FirestoreTripDataSource({
-    this.firestore,
-    FirestoreRestService? restService,
-  }) : _restService = restService ?? FirestoreRestService.instance;
+    required this._firestore,
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now;
 
-  final FirebaseFirestore? firestore;
-  final FirestoreRestService _restService;
+  /// Ids such as `trip_1718000000000`, made on the device from its clock.
+  static final RegExp _clientGeneratedId = RegExp(r'^[a-z]+_\d{10,}$');
 
-  bool get _useNativeFirestore =>
-      firestore != null || Firebase.apps.isNotEmpty;
+  final FirebaseFirestore _firestore;
+  final DateTime Function() _clock;
 
-  CollectionReference<Map<String, dynamic>> get _collection =>
-      (firestore ?? FirebaseFirestore.instance).collection('trips');
+  CollectionReference<Map<String, dynamic>> get _trips =>
+      _firestore.collection('trips');
 
   @override
   Future<TripDto> createTrip(TripDto trip) async {
-    try {
-      final docId = trip.id.isNotEmpty
-          ? trip.id
-          : 'trip_${DateTime.now().millisecondsSinceEpoch}';
-      final item = trip.copyWith(id: docId);
-
-      if (_useNativeFirestore) {
-        await _collection.doc(docId).set(item.toJson());
-      } else {
-        await _restService.setDocument('trips', docId, item.toJson());
-      }
-      return item;
-    } catch (e) {
-      if (e is Failure) rethrow;
-      throw ServerFailure('Failed to create trip: $e');
+    if (trip.travellerId.isEmpty) {
+      throw const ValidationFailure('A trip needs a traveller.');
     }
+    // The server assigns the id; ids made from a device clock could collide
+    // and overwrite someone else's trip.
+    final DocumentReference<Map<String, dynamic>> ref =
+        trip.id.isEmpty || _clientGeneratedId.hasMatch(trip.id)
+            ? _trips.doc()
+            : _trips.doc(trip.id);
+    final TripDto item = trip.copyWith(id: ref.id);
+    try {
+      await ref.set(item.toJson());
+    } catch (error) {
+      throw _mapError(error);
+    }
+    return item;
   }
 
   @override
@@ -46,181 +49,163 @@ class FirestoreTripDataSource implements TripDataSource {
     String? toDistrict,
     String? date,
   }) async {
+    final DateTime now = _clock();
+    final DateTime today = DateTime(now.year, now.month, now.day);
+    final List<TripDto> upcoming;
     try {
-      List<TripDto> allTrips;
-
-      if (_useNativeFirestore) {
-        final query = _collection.where('status', isEqualTo: 'open').limit(20);
-        final snapshot = await query.get();
-        allTrips = snapshot.docs.map((doc) {
-          final data = doc.data();
-          final map = Map<String, dynamic>.from(data);
-          map['id'] = doc.id;
-          return TripDto.fromJson(map);
-        }).toList();
-      } else {
-        final docs = await _restService.getDocuments('trips');
-        allTrips = docs.map((map) => TripDto.fromJson(map)).toList();
-      }
-
-      final now = DateTime.now();
-      final todayMidnight = DateTime(now.year, now.month, now.day);
-
-      // Filter and display ONLY AVAILABLE data
-      final availableTrips = allTrips.where((t) {
-        // 1. Status must be available (open)
-        if (t.status.toLowerCase() != 'open') {
-          return false;
-        }
-
-        // 2. Capacity must be greater than zero
-        if (t.capacityKg <= 0) {
-          return false;
-        }
-
-        // 3. Trip departure date must not be in the past
-        final tripDate = DateTime.tryParse(t.departureDate);
-        if (tripDate != null) {
-          final tripMidnight =
-              DateTime(tripDate.year, tripDate.month, tripDate.day);
-          if (tripMidnight.isBefore(todayMidnight)) {
-            return false;
-          }
-        }
-
-        // 4. District filters if requested
-        if (fromDistrict != null &&
-            fromDistrict.isNotEmpty &&
-            t.fromDistrict.toLowerCase() != fromDistrict.toLowerCase()) {
-          return false;
-        }
-        if (toDistrict != null &&
-            toDistrict.isNotEmpty &&
-            t.toDistrict.toLowerCase() != toDistrict.toLowerCase()) {
-          return false;
-        }
-
-        // 5. Specific date filter if requested
-        if (date != null && date.isNotEmpty) {
-          final queryDate = DateTime.tryParse(date);
-          if (queryDate != null && tripDate != null) {
-            if (queryDate.year != tripDate.year ||
-                queryDate.month != tripDate.month ||
-                queryDate.day != tripDate.day) {
-              return false;
-            }
-          }
-        }
-
-        return true;
-      }).toList();
-
-      availableTrips.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-      return availableTrips;
-    } catch (e) {
-      if (e is Failure) rethrow;
-      throw ServerFailure('Failed to fetch trips: $e');
+      // Departure dates are ISO-8601 strings, so they sort like dates. Asking
+      // only for trips that have not left yet keeps the read bounded without
+      // a composite index; the day of slack covers time-zone differences and
+      // the exact rules are applied below.
+      final QuerySnapshot<Map<String, dynamic>> snapshot = await _trips
+          .where(
+            'departureDate',
+            isGreaterThanOrEqualTo:
+                _dayKey(DateTime(now.year, now.month, now.day - 1)),
+          )
+          .get();
+      upcoming = snapshot.docs.map(_fromSnapshot).toList();
+    } catch (error) {
+      throw _mapError(error);
     }
+
+    final DateTime? wantedDay =
+        date == null || date.isEmpty ? null : DateTime.tryParse(date);
+    return upcoming.where((TripDto trip) {
+      if (trip.status != 'open' || trip.capacityKg <= 0) {
+        return false;
+      }
+      final DateTime? departure = DateTime.tryParse(trip.departureDate);
+      if (departure != null && _dayOf(departure).isBefore(today)) {
+        return false;
+      }
+      if (!_matchesDistrict(fromDistrict, trip.fromDistrict) ||
+          !_matchesDistrict(toDistrict, trip.toDistrict)) {
+        return false;
+      }
+      if (wantedDay != null &&
+          departure != null &&
+          _dayOf(wantedDay) != _dayOf(departure)) {
+        return false;
+      }
+      return true;
+    }).toList()
+      ..sort((TripDto a, TripDto b) => b.createdAt.compareTo(a.createdAt));
   }
 
   @override
   Future<List<TripDto>> getMyTrips(String travellerId) async {
+    if (travellerId.isEmpty) {
+      return const <TripDto>[];
+    }
     try {
-      List<TripDto> trips;
-
-      if (_useNativeFirestore) {
-        final snapshot =
-            await _collection.where('travellerId', isEqualTo: travellerId).get();
-        trips = snapshot.docs.map((doc) {
-          final data = doc.data();
-          final map = Map<String, dynamic>.from(data);
-          map['id'] = doc.id;
-          return TripDto.fromJson(map);
-        }).toList();
-      } else {
-        final docs = await _restService.getDocuments('trips');
-        trips = docs
-            .map((map) => TripDto.fromJson(map))
-            .where((t) => t.travellerId == travellerId)
-            .toList();
-      }
-
-      trips.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-      return trips;
-    } catch (e) {
-      if (e is Failure) rethrow;
-      throw ServerFailure('Failed to fetch my trips: $e');
+      final QuerySnapshot<Map<String, dynamic>> snapshot =
+          await _trips.where('travellerId', isEqualTo: travellerId).get();
+      return snapshot.docs.map(_fromSnapshot).toList()
+        ..sort((TripDto a, TripDto b) => b.createdAt.compareTo(a.createdAt));
+    } catch (error) {
+      throw _mapError(error);
     }
   }
 
   @override
   Future<TripDto> getTripById(String id) async {
     try {
-      if (_useNativeFirestore) {
-        final doc = await _collection.doc(id).get();
-        if (!doc.exists || doc.data() == null) {
-          throw const NotFoundFailure('Trip not found');
-        }
-        final map = Map<String, dynamic>.from(doc.data()!);
-        map['id'] = doc.id;
-        return TripDto.fromJson(map);
-      } else {
-        final map = await _restService.getDocument('trips', id);
-        if (map == null) {
-          throw const NotFoundFailure('Trip not found');
-        }
-        return TripDto.fromJson(map);
-      }
-    } catch (e) {
-      if (e is Failure) rethrow;
-      throw ServerFailure('Failed to fetch trip: $e');
+      return _fromSnapshot(await _doc(id).get());
+    } catch (error) {
+      throw _mapError(error);
     }
   }
 
   @override
-  Future<TripDto> updateTrip(TripDto trip) async {
-    try {
-      if (_useNativeFirestore) {
-        await _collection.doc(trip.id).set(trip.toJson(), SetOptions(merge: true));
-      } else {
-        await _restService.setDocument('trips', trip.id, trip.toJson());
-      }
-      return trip;
-    } catch (e) {
-      if (e is Failure) rethrow;
-      throw ServerFailure('Failed to update trip: $e');
-    }
+  Future<TripDto> updateTrip(TripDto trip) {
+    return _update(trip.id, (TripDto current) => trip.toJson());
   }
 
   @override
   Future<TripDto> updateTripStatus({
     required String id,
     required String status,
-  }) async {
+  }) {
+    return _update(
+      id,
+      (TripDto current) => <String, dynamic>{'status': status},
+    );
+  }
+
+  /// Reads the trip, which must exist, and writes [change] atomically.
+  Future<TripDto> _update(
+    String id,
+    Map<String, dynamic> Function(TripDto current) change,
+  ) async {
     try {
-      if (_useNativeFirestore) {
-        final docRef = _collection.doc(id);
-        final doc = await docRef.get();
-        if (!doc.exists || doc.data() == null) {
-          throw const NotFoundFailure('Trip not found');
-        }
-        await docRef.update({'status': status});
-        final map = Map<String, dynamic>.from(doc.data()!);
-        map['id'] = doc.id;
-        map['status'] = status;
-        return TripDto.fromJson(map);
-      } else {
-        final existing = await _restService.getDocument('trips', id);
-        if (existing == null) {
-          throw const NotFoundFailure('Trip not found');
-        }
-        await _restService.updateDocument('trips', id, {'status': status});
-        existing['status'] = status;
-        return TripDto.fromJson(existing);
-      }
-    } catch (e) {
-      if (e is Failure) rethrow;
-      throw ServerFailure('Failed to update trip status: $e');
+      final DocumentReference<Map<String, dynamic>> ref = _doc(id);
+      return await _firestore.runTransaction<TripDto>(
+        (Transaction transaction) async {
+          final TripDto current = _fromSnapshot(await transaction.get(ref));
+          final Map<String, dynamic> changes = change(current);
+          transaction.update(ref, changes);
+          return TripDto.fromJson(<String, dynamic>{
+            ...current.toJson(),
+            ...changes,
+          });
+        },
+      );
+    } catch (error) {
+      throw _mapError(error);
     }
+  }
+
+  DocumentReference<Map<String, dynamic>> _doc(String id) {
+    if (id.isEmpty) {
+      throw const NotFoundFailure('Trip not found');
+    }
+    return _trips.doc(id);
+  }
+
+  static DateTime _dayOf(DateTime moment) =>
+      DateTime(moment.year, moment.month, moment.day);
+
+  static String _dayKey(DateTime day) =>
+      '${day.year.toString().padLeft(4, '0')}-'
+      '${day.month.toString().padLeft(2, '0')}-'
+      '${day.day.toString().padLeft(2, '0')}';
+
+  static bool _matchesDistrict(String? wanted, String actual) =>
+      wanted == null ||
+      wanted.isEmpty ||
+      wanted.toLowerCase() == actual.toLowerCase();
+
+  static TripDto _fromSnapshot(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final Map<String, dynamic>? data = doc.data();
+    if (!doc.exists || data == null) {
+      throw const NotFoundFailure('Trip not found');
+    }
+    return TripDto.fromJson(<String, dynamic>{...data, 'id': doc.id});
+  }
+
+  static Failure _mapError(Object error) {
+    if (error is Failure) {
+      return error;
+    }
+    if (error is FirebaseException) {
+      switch (error.code) {
+        case 'permission-denied':
+          return const AuthFailure('You do not have access to this trip.');
+        case 'unauthenticated':
+          return const AuthFailure('Please sign in again.');
+        case 'unavailable':
+        case 'deadline-exceeded':
+          return const NetworkFailure(
+            'No connection. Check your internet and try again.',
+          );
+        case 'not-found':
+          return const NotFoundFailure('Trip not found');
+      }
+      return ServerFailure(
+        error.message ?? 'Something went wrong. Please try again.',
+      );
+    }
+    return UnknownFailure(error.toString());
   }
 }

@@ -334,11 +334,11 @@ class _PostTripPageState extends ConsumerState<PostTripPage> {
             createdAt: now,
           );
 
-    final bool success = isEditing
+    final Trip? savedTrip = isEditing
         ? await ref.read(postTripControllerProvider.notifier).editTrip(trip)
         : await ref.read(postTripControllerProvider.notifier).submitTrip(trip);
 
-    if (mounted && success) {
+    if (mounted && savedTrip != null) {
       final AppLocalizations l10n = AppLocalizations.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -347,7 +347,7 @@ class _PostTripPageState extends ConsumerState<PostTripPage> {
         ),
       );
       if (Navigator.of(context).canPop()) {
-        Navigator.of(context).pop(trip);
+        Navigator.of(context).pop(savedTrip);
       }
     }
   }

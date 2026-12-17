@@ -1,3 +1,4 @@
+import 'package:corridorshare/core/errors/failure.dart';
 import 'package:corridorshare/features/delivery/presentation/providers/delivery_providers.dart';
 import 'package:corridorshare/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -50,9 +51,11 @@ class _VerifyHandoverDialogState extends ConsumerState<VerifyHandoverDialog> {
       } else {
         final error = ref.read(deliveryActionControllerProvider).error;
         setState(() {
-          _errorMessage = error != null
-              ? error.toString().replaceFirst('Exception: ', '')
-              : 'Verification failed. Incorrect PIN.';
+          _errorMessage = error is Failure
+              ? error.message
+              : error != null
+                  ? error.toString().replaceFirst('Exception: ', '')
+                  : 'Verification failed. Incorrect PIN.';
         });
       }
     }

@@ -1,3 +1,4 @@
+import 'package:corridorshare/core/errors/failure.dart';
 import 'package:corridorshare/features/reviews/domain/entities/review.dart';
 import 'package:corridorshare/features/reviews/presentation/providers/review_providers.dart';
 import 'package:corridorshare/l10n/generated/app_localizations.dart';
@@ -60,9 +61,19 @@ class _SubmitReviewDialogState extends ConsumerState<SubmitReviewDialog> {
         .read(reviewActionControllerProvider.notifier)
         .createReview(review);
 
-    if (mounted && success) {
-      Navigator.of(context).pop(true);
+    if (!mounted) {
+      return;
     }
+    if (success) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    final Object? error = ref.read(reviewActionControllerProvider).error;
+    setState(
+      () => _errorMessage = error is Failure
+          ? error.message
+          : 'Could not submit your review. Please try again.',
+    );
   }
 
   @override

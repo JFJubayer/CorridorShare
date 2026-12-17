@@ -2,9 +2,11 @@ import 'dart:typed_data';
 
 import 'package:corridorshare/core/config/cloudinary_config.dart';
 import 'package:corridorshare/core/di/injection.dart';
+import 'package:corridorshare/core/errors/failure.dart';
 import 'package:corridorshare/core/storage/cloudinary_storage_service.dart';
 import 'package:corridorshare/core/storage/in_memory_storage_service.dart';
 import 'package:corridorshare/core/storage/storage_service.dart';
+import 'package:corridorshare/core/storage/unconfigured_storage_service.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -66,6 +68,70 @@ void main() {
       final StorageService service = container.read(storageServiceProvider);
       expect(service, isA<InMemoryStorageService>());
       container.dispose();
+    });
+  });
+
+  group('resolveStorageService', () {
+    test('uploads to Cloudinary whenever it is configured', () {
+      for (final bool usesRealFirebase in <bool>[true, false]) {
+        expect(
+          resolveStorageService(
+            cloudinaryConfigured: true,
+            usesRealFirebase: usesRealFirebase,
+          ),
+          isA<CloudinaryStorageService>(),
+        );
+      }
+    });
+
+    test('never pretends to upload for a live app without Cloudinary', () {
+      expect(
+        resolveStorageService(
+          cloudinaryConfigured: false,
+          usesRealFirebase: true,
+        ),
+        isA<UnconfiguredStorageService>(),
+      );
+    });
+
+    test('keeps the in-memory fake for demo mode', () {
+      expect(
+        resolveStorageService(
+          cloudinaryConfigured: false,
+          usesRealFirebase: false,
+        ),
+        isA<InMemoryStorageService>(),
+      );
+    });
+  });
+
+  group('UnconfiguredStorageService', () {
+    const UnconfiguredStorageService storage = UnconfiguredStorageService();
+
+    final Matcher refusesClearly = throwsA(
+      isA<ServerFailure>().having(
+        (ServerFailure failure) => failure.message,
+        'message',
+        startsWith('Photo upload is not configured'),
+      ),
+    );
+
+    test('refuses a file upload with a clear failure', () {
+      expect(
+        storage.uploadImage(filePath: '/photos/parcel.jpg', folder: 'parcels'),
+        refusesClearly,
+      );
+    });
+
+    test('refuses a bytes upload with a clear failure', () {
+      expect(
+        storage.uploadImageBytes(
+          bytes: Uint8List.fromList(<int>[1, 2, 3]),
+          fileName: 'proof.jpg',
+          folder: 'pickup-proofs',
+        ),
+        refusesClearly,
+      );
     });
   });
 }

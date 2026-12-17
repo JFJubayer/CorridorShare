@@ -1,7 +1,7 @@
 import 'package:corridorshare/core/firebase/firestore_rest_service.dart';
-import 'package:corridorshare/features/parcels/data/datasources/firestore_parcel_datasource.dart';
+import 'package:corridorshare/features/parcels/data/datasources/rest_parcel_datasource.dart';
 import 'package:corridorshare/features/parcels/data/models/parcel_dto.dart';
-import 'package:corridorshare/features/trips/data/datasources/firestore_trip_datasource.dart';
+import 'package:corridorshare/features/trips/data/datasources/rest_trip_datasource.dart';
 import 'package:corridorshare/features/trips/data/models/trip_dto.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -75,7 +75,7 @@ void main() {
     });
   });
 
-  group('FirestoreTripDataSource - available data only', () {
+  group('RestTripDataSource - available data only', () {
     test('filters and returns only available (open, future date, capacity > 0) trips', () async {
       final now = DateTime.now();
       final tomorrow = now.add(const Duration(days: 1)).toIso8601String();
@@ -156,7 +156,7 @@ void main() {
         ],
       );
 
-      final dataSource = FirestoreTripDataSource(restService: fakeRest);
+      final dataSource = RestTripDataSource(restService: fakeRest);
       final trips = await dataSource.getTrips();
 
       expect(trips.length, 1);
@@ -166,7 +166,7 @@ void main() {
 
     test('stores trip to Firestore collection with docId', () async {
       final fakeRest = FakeFirestoreRestService();
-      final dataSource = FirestoreTripDataSource(restService: fakeRest);
+      final dataSource = RestTripDataSource(restService: fakeRest);
 
       final trip = TripDto(
         id: 'new-trip-123',
@@ -189,7 +189,7 @@ void main() {
     });
   });
 
-  group('FirestoreParcelDataSource - available data only', () {
+  group('RestParcelDataSource - available data only', () {
     test('filters and returns only available (open, future deadline) parcels', () async {
       final now = DateTime.now();
       final inThreeDays = now.add(const Duration(days: 3)).toIso8601String();
@@ -268,7 +268,7 @@ void main() {
         ],
       );
 
-      final dataSource = FirestoreParcelDataSource(restService: fakeRest);
+      final dataSource = RestParcelDataSource(restService: fakeRest);
       final parcels = await dataSource.getParcels();
 
       expect(parcels.length, 1);
@@ -278,7 +278,7 @@ void main() {
 
     test('stores parcel to Firestore collection with docId', () async {
       final fakeRest = FakeFirestoreRestService();
-      final dataSource = FirestoreParcelDataSource(restService: fakeRest);
+      final dataSource = RestParcelDataSource(restService: fakeRest);
 
       final parcel = ParcelDto(
         id: 'new-parcel-456',

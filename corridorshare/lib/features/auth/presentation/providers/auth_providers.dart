@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:corridorshare/core/di/injection.dart';
 import 'package:corridorshare/core/errors/failure.dart';
+import 'package:corridorshare/core/firebase/firebase_bootstrap.dart';
 import 'package:corridorshare/core/utils/result.dart';
 import 'package:corridorshare/features/auth/domain/entities/auth_user.dart';
 import 'package:corridorshare/features/auth/domain/usecases/request_otp.dart';
@@ -10,6 +11,8 @@ import 'package:corridorshare/features/auth/domain/usecases/sign_in_with_email.d
 import 'package:corridorshare/features/auth/domain/usecases/sign_out.dart';
 import 'package:corridorshare/features/auth/domain/usecases/sign_up_with_email.dart';
 import 'package:corridorshare/features/auth/domain/usecases/verify_otp.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -201,6 +204,25 @@ final StateNotifierProvider<AuthController, AuthState> authControllerProvider =
 final Provider<AuthUser?> currentUserProvider = Provider<AuthUser?>((Ref ref) {
   final AuthState authState = ref.watch(authControllerProvider);
   return authState.user;
+});
+
+/// Whether the signed-in account may open the admin screens.
+///
+/// With Firebase this is the `admin` custom claim on the sign-in token, the
+/// same thing the security rules check. A claim can only be granted with the
+/// Firebase Admin SDK, never from the app.
+final FutureProvider<bool> isAdminProvider = FutureProvider<bool>((Ref ref) async {
+  final AuthUser? user = ref.watch(currentUserProvider);
+  if (user == null) {
+    return false;
+  }
+  if (Firebase.apps.isEmpty) {
+    // Local demo mode (no backend): the seeded admin account.
+    return !FirebaseBootstrap.isEnabled && user.id == 'fake-uid-admin';
+  }
+  final IdTokenResult? token =
+      await FirebaseAuth.instance.currentUser?.getIdTokenResult();
+  return token?.claims?['admin'] == true;
 });
 
 /// Locale controller used by the language switch in the profile tab.

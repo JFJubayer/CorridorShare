@@ -92,15 +92,14 @@ class OfferActionController extends StateNotifier<OfferActionState> {
 
   final Ref _ref;
 
-  Future<bool> createOffer(Offer offer) async {
+  Future<Offer?> createOffer(Offer offer) async {
     state = const OfferActionState(isLoading: true);
     final useCase = _ref.read(createOfferUseCaseProvider);
+    final sendMessage = _ref.read(sendMessageUseCaseProvider);
+    final currentUid = _ref.read(currentUserProvider)?.id;
     final result = await useCase(offer);
-    return result.fold(
+    return result.fold<Future<Offer?>>(
       (created) async {
-        state = OfferActionState(successOffer: created);
-
-        final currentUid = _ref.read(currentUserProvider)?.id;
         final isSenderProposing =
             created.lastCounterBy == created.senderId ||
                 created.lastProposedBy == created.senderId ||
@@ -120,27 +119,27 @@ class OfferActionController extends StateNotifier<OfferActionState> {
             ? 'Hi ${created.travellerName}, I offered ৳$priceStr to carry "${created.parcelTitle}" (${created.fromDistrict} → ${created.toDistrict}).'
             : 'Hi ${created.senderName}, I offered ৳$priceStr to carry "${created.parcelTitle}" (${created.fromDistrict} → ${created.toDistrict}).';
 
-        try {
-          final sendMessage = _ref.read(sendMessageUseCaseProvider);
-          await sendMessage(
-            offerId: created.id,
-            senderId: proposerId,
-            senderName: proposerName,
-            text: initialText,
-          );
-        } catch (_) {
-          // Initial message failure should not block offer creation
-        }
+        final message = await sendMessage(
+          offerId: created.id,
+          senderId: proposerId,
+          senderName: proposerName,
+          text: initialText,
+        );
 
+        if (!mounted) return created;
+        state = OfferActionState(
+          successOffer: created,
+          errorMessage: message.errorOrNull?.message,
+        );
         _ref.invalidate(userOffersProvider);
         _ref.invalidate(parcelOffersProvider);
         _ref.invalidate(conversationsProvider);
         _ref.invalidate(chatMessagesStreamProvider(created.id));
-        return true;
+        return created;
       },
-      (failure) {
-        state = OfferActionState(errorMessage: failure.message);
-        return false;
+      (failure) async {
+        if (mounted) state = OfferActionState(errorMessage: failure.message);
+        return null;
       },
     );
   }

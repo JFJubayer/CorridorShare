@@ -156,7 +156,7 @@ class InMemoryWalletDataSource implements WalletDataSource {
 
     final now = DateTime.now();
     final tx = WalletTransactionDto(
-      id: 'tx_${now.millisecondsSinceEpoch}',
+      id: 'withdraw_${now.microsecondsSinceEpoch}',
       userId: userId,
       type: 'refund',
       amount: amount,

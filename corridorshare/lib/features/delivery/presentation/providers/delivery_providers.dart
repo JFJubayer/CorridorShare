@@ -46,7 +46,12 @@ Future<Delivery?> _hydrateDeliveryFromOffer(Ref ref, Offer offer) async {
     return null;
   }
   final now = DateTime.now();
-  final pin = ((offer.id.hashCode.abs() % 9000) + 1000).toString();
+  final repository = ref.read(deliveryRepositoryProvider);
+  // A repository that checks the PIN remotely issues it itself, to the
+  // sender only; a PIN made up here would be shown but never accepted.
+  final pin = repository.checksPinRemotely
+      ? ''
+      : ((offer.id.hashCode.abs() % 9000) + 1000).toString();
   final delivery = Delivery(
     id: offer.id,
     parcelId: offer.parcelId,
@@ -65,8 +70,7 @@ Future<Delivery?> _hydrateDeliveryFromOffer(Ref ref, Offer offer) async {
     updatedAt: now,
   );
   try {
-    final created =
-        await ref.read(deliveryRepositoryProvider).createDelivery(delivery);
+    final created = await repository.createDelivery(delivery);
     return created.fold((d) => d, (_) => delivery);
   } catch (_) {
     return delivery;

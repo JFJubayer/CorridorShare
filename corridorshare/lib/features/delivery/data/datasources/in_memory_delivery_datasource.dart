@@ -51,6 +51,12 @@ class InMemoryDeliveryDataSource implements DeliveryDataSource {
   }
 
   @override
+  bool get keepsParcelInStep => false;
+
+  @override
+  bool get checksPinRemotely => false;
+
+  @override
   Future<DeliveryDto> getDeliveryById(String id) async {
     final index = _deliveries.indexWhere((d) => d.id == id);
     if (index == -1) {

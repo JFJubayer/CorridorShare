@@ -560,7 +560,9 @@ class _HomePageState extends ConsumerState<HomePage>
                                         CrossAxisAlignment.start,
                                     children: <Widget>[
                                       Text(
-                                        _toCode(_selectedFromDistrict),
+                                        _filterByCorridor
+                                            ? _toCode(_selectedFromDistrict)
+                                            : 'ANY',
                                         style: const TextStyle(
                                           fontSize: 24,
                                           fontWeight: FontWeight.w900,
@@ -569,7 +571,9 @@ class _HomePageState extends ConsumerState<HomePage>
                                         ),
                                       ),
                                       Text(
-                                        _selectedFromDistrict,
+                                        _filterByCorridor
+                                            ? _selectedFromDistrict
+                                            : 'From anywhere',
                                         style: const TextStyle(
                                           fontSize: 12,
                                           color: AppColors.ticketMutedText,
@@ -620,7 +624,7 @@ class _HomePageState extends ConsumerState<HomePage>
                                           shape: BoxShape.circle,
                                         ),
                                         child: const Icon(
-                                          Icons.flight,
+                                          Icons.local_shipping_outlined,
                                           color: Colors.white,
                                           size: 18,
                                         ),
@@ -659,7 +663,9 @@ class _HomePageState extends ConsumerState<HomePage>
                                     crossAxisAlignment: CrossAxisAlignment.end,
                                     children: <Widget>[
                                       Text(
-                                        _toCode(_selectedToDistrict),
+                                        _filterByCorridor
+                                            ? _toCode(_selectedToDistrict)
+                                            : 'ANY',
                                         style: const TextStyle(
                                           fontSize: 24,
                                           fontWeight: FontWeight.w900,
@@ -668,7 +674,9 @@ class _HomePageState extends ConsumerState<HomePage>
                                         ),
                                       ),
                                       Text(
-                                        _selectedToDistrict,
+                                        _filterByCorridor
+                                            ? _selectedToDistrict
+                                            : 'To anywhere',
                                         style: const TextStyle(
                                           fontSize: 12,
                                           color: AppColors.ticketMutedText,
@@ -701,8 +709,8 @@ class _HomePageState extends ConsumerState<HomePage>
                                       children: <Widget>[
                                         Text(
                                           _filterByCorridor
-                                              ? 'Active Corridor'
-                                              : 'All Routes',
+                                              ? 'This route only'
+                                              : 'All routes',
                                           style: const TextStyle(
                                             color: Colors.white,
                                             fontWeight: FontWeight.bold,
@@ -766,6 +774,12 @@ class _HomePageState extends ConsumerState<HomePage>
                             InkWell(
                               key: const Key('autoMatchRouteButton'),
                               onTap: () {
+                                // Matching needs a route; ask for one first
+                                // instead of silently using a default.
+                                if (!_filterByCorridor) {
+                                  _showCorridorPickerSheet(context);
+                                  return;
+                                }
                                 context.push(
                                   '${AppRoutes.match}?fromDistrict=$_selectedFromDistrict&toDistrict=$_selectedToDistrict',
                                 );
@@ -778,18 +792,20 @@ class _HomePageState extends ConsumerState<HomePage>
                                   color: const Color(0xFFBDDC37),
                                   borderRadius: BorderRadius.circular(20),
                                 ),
-                                child: const Row(
+                                child: Row(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: <Widget>[
-                                    Icon(
+                                    const Icon(
                                       Icons.auto_awesome,
                                       size: 16,
                                       color: AppColors.darkCharcoal,
                                     ),
-                                    SizedBox(width: 8),
+                                    const SizedBox(width: 8),
                                     Text(
-                                      'Auto-match parcels on this route',
-                                      style: TextStyle(
+                                      _filterByCorridor
+                                          ? 'Auto-match parcels on this route'
+                                          : 'Choose a route to auto-match',
+                                      style: const TextStyle(
                                         color: AppColors.darkCharcoal,
                                         fontWeight: FontWeight.w800,
                                         fontSize: 12.5,
@@ -1025,6 +1041,50 @@ class _HomePageState extends ConsumerState<HomePage>
                         ),
                       ),
                       const SizedBox(height: 18),
+
+                      // The app has two sides. Keep the switch between them
+                      // on the home screen, not hidden in the filter sheet.
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: _FeedToggleButton(
+                              key: const Key('homeFeedTravellers'),
+                              label: 'Travellers',
+                              icon: Icons.directions_bus_filled_outlined,
+                              selected: _selectedFeedIndex == 0,
+                              onTap: () =>
+                                  setState(() => _selectedFeedIndex = 0),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _FeedToggleButton(
+                              key: const Key('homeFeedParcels'),
+                              label: 'Parcels',
+                              icon: Icons.inventory_2_outlined,
+                              selected: _selectedFeedIndex == 1,
+                              onTap: () =>
+                                  setState(() => _selectedFeedIndex = 1),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          _selectedFeedIndex == 0
+                              ? 'People travelling who can carry your parcel.'
+                              : 'Parcels waiting for a traveller to carry them.',
+                          key: const Key('homeFeedHint'),
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.ticketMutedText,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
 
                       // Results count & Sort/Filter Header (As in attachment: "14 Tickets found")
                       Consumer(
@@ -1461,6 +1521,63 @@ class _ParcelsFeedSliver extends ConsumerWidget {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FeedToggleButton extends StatelessWidget {
+  const _FeedToggleButton({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+    super.key,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color foreground = selected ? Colors.white : AppColors.darkCharcoal;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(22),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.darkCharcoal : Colors.white,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(
+              color: selected ? AppColors.darkCharcoal : AppColors.cardBorder,
+              width: 1.2,
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              Icon(icon, size: 18, color: foreground),
+              const SizedBox(width: 8),
+              ExcludeSemantics(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: foreground,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

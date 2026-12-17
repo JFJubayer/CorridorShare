@@ -14,11 +14,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 final _kDefaultTestTransactions = [
   WalletTransactionDto(
-    id: 'tx-1',
+    id: 'payout_delivery-1',
     userId: 'user-1',
     type: 'escrowRelease',
     amount: 450,
-    description: 'Gift box',
+    description: 'Payment released for gift box',
     createdAt: DateTime(2026, 10, 17).toIso8601String(),
   ),
   WalletTransactionDto(
@@ -46,11 +46,11 @@ final _kDefaultTestTransactions = [
     createdAt: DateTime(2026, 10, 12).toIso8601String(),
   ),
   WalletTransactionDto(
-    id: 'tx-5',
+    id: 'release_delivery-2',
     userId: 'user-1',
-    type: 'refund',
+    type: 'escrowRelease',
     amount: 300,
-    description: 'Release: From escrow to Rafi',
+    description: 'From escrow to Rafi',
     createdAt: DateTime(2026, 10, 10).toIso8601String(),
   ),
 ];
@@ -121,6 +121,7 @@ void main() {
     // Dark Card
     expect(find.text('Demo wallet'), findsOneWidget);
     expect(find.text('No real money'), findsOneWidget);
+    expect(find.byKey(const Key('walletDemoCreditNotice')), findsOneWidget);
     expect(find.text('Available balance'), findsOneWidget);
     expect(find.text('৳1,250'), findsOneWidget);
     expect(find.text('In escrow'), findsOneWidget);
@@ -230,6 +231,59 @@ void main() {
     expect(find.text('Withdrawal (Simulation)'), findsNothing);
     // Balance is deducted from available demo balance
     expect(find.text('৳0'), findsOneWidget);
+    expect(find.text('Withdrawal'), findsOneWidget);
+    expect(find.text('-৳1,250'), findsOneWidget);
+  });
+
+  testWidgets('a refused payout shows the failure instead of reporting success',
+      (WidgetTester tester) async {
+    final ds = InMemoryWalletDataSource(initialBalances: {'user-1': 50});
+    await tester.pumpWidget(_buildWalletHarness(walletDataSource: ds));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('withdrawSimulatedButton')));
+    await tester.pumpAndSettle();
+
+    // Another client spends the balance while the sheet is open.
+    await ds.withdraw(userId: 'user-1', amount: 50);
+    await tester.tap(find.text('Confirm Simulated Payout'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Insufficient available balance'), findsOneWidget);
+    expect(find.text('Simulated withdrawal request recorded.'), findsNothing);
+    expect((await ds.getWallet('user-1')).transactions, hasLength(1));
+  });
+
+  testWidgets('withdrawal includes fractional credit and is a ledger debit',
+      (WidgetTester tester) async {
+    final ds = InMemoryWalletDataSource(initialBalances: {'user-1': 12.50});
+    await tester.pumpWidget(_buildWalletHarness(walletDataSource: ds));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('withdrawSimulatedButton')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm Simulated Payout'));
+    await tester.pumpAndSettle();
+    expect((await ds.getWallet('user-1')).balance, 0);
+    await tester.tap(find.byKey(const Key('walletLedgerButton')));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(TransactionHistorySheet),
+        matching: find.text('-৳12.5'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('top-up errors are shown and the amount can be corrected',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(_buildWalletHarness());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('openTopUpDialogButton')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('topUpAmountField')), '50001');
+    await tester.tap(find.byKey(const Key('submitTopUpButton')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Maximum demo top-up'), findsOneWidget);
+    expect(find.widgetWithText(TextField, '50001'), findsOneWidget);
   });
 
   testWidgets('tapping Ledger history icon in AppBar opens TransactionHistorySheet',

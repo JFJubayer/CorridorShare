@@ -5,6 +5,7 @@ import 'package:corridorshare/features/chats/domain/entities/chat_message.dart';
 import 'package:corridorshare/features/chats/domain/usecases/get_conversations.dart';
 import 'package:corridorshare/features/chats/domain/usecases/get_messages_stream.dart';
 import 'package:corridorshare/features/chats/domain/usecases/send_message.dart';
+import 'package:corridorshare/features/chats/domain/usecases/watch_conversations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 export 'package:corridorshare/core/di/injection.dart'
@@ -22,6 +23,10 @@ final getConversationsUseCaseProvider = Provider<GetConversations>((ref) {
   return GetConversations(ref.watch(chatRepositoryProvider));
 });
 
+final watchConversationsUseCaseProvider = Provider<WatchConversations>((ref) {
+  return WatchConversations(ref.watch(chatRepositoryProvider));
+});
+
 /// Live stream of messages for a given offerId.
 final chatMessagesStreamProvider =
     StreamProvider.family<List<ChatMessage>, String>((ref, offerId) {
@@ -29,18 +34,15 @@ final chatMessagesStreamProvider =
   return useCase(offerId);
 });
 
-/// List of conversations for the current user.
-/// List of conversations for the current user.
-final conversationsProvider =
-    FutureProvider<List<ChatConversation>>((ref) async {
-  final currentUser = ref.watch(currentUserProvider);
-  if (currentUser == null) return const [];
-  final useCase = ref.watch(getConversationsUseCaseProvider);
-  final result = await useCase(currentUser.id);
-  return result.fold(
-    (conversations) => conversations,
-    (failure) => throw Exception(failure.message),
+/// Live list of conversations for the current user.
+final conversationsProvider = StreamProvider<List<ChatConversation>>((ref) {
+  final userId = ref.watch(
+    currentUserProvider.select((user) => user?.id),
   );
+  if (userId == null || userId.isEmpty) {
+    return Stream<List<ChatConversation>>.value(const <ChatConversation>[]);
+  }
+  return ref.watch(watchConversationsUseCaseProvider)(userId);
 });
 
 /// Message sender state notifier.
@@ -99,6 +101,24 @@ class ChatSendController extends StateNotifier<ChatSendState> {
         return false;
       },
     );
+  }
+
+  /// Clears the unread badge of [offerId] for the signed-in user.
+  Future<void> markRead(String offerId) async {
+    final userId = _ref.read(currentUserProvider)?.id;
+    if (userId == null || userId.isEmpty) return;
+
+    final conversations = _ref.read(conversationsProvider).asData?.value;
+    if (conversations != null) {
+      final unread = conversations
+          .where((c) => c.offerId == offerId)
+          .fold<int>(0, (sum, c) => sum + c.unreadCount);
+      if (unread == 0) return;
+    }
+    await _ref.read(chatRepositoryProvider).markConversationRead(
+          conversationId: offerId,
+          userId: userId,
+        );
   }
 
   Future<bool> deleteConversation(String offerId) async {

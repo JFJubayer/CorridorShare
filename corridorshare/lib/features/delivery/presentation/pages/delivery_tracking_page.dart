@@ -1,3 +1,4 @@
+import 'package:corridorshare/core/media/network_photo_thumbnail.dart';
 import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
 import 'package:corridorshare/features/delivery/domain/entities/delivery_status.dart';
 import 'package:corridorshare/features/delivery/presentation/providers/delivery_providers.dart';
@@ -165,6 +166,22 @@ class _DeliveryTrackingPageState extends ConsumerState<DeliveryTrackingPage> {
                 // Interactive Timeline
                 DeliveryTimelineWidget(delivery: delivery),
                 const SizedBox(height: 16),
+
+                // Pickup proof photo, for both the sender and the traveller
+                if (isNetworkPhotoUrl(delivery.pickupPhotoUrl)) ...<Widget>[
+                  Text(
+                    l10n.pickupPhotoProofLabel,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  NetworkPhotoThumbnail(
+                    key: const Key('pickupPhotoThumbnail'),
+                    url: delivery.pickupPhotoUrl!,
+                  ),
+                  const SizedBox(height: 16),
+                ],
 
                 // Recipient / Sender 4-Digit Verification PIN Box
                 if (isSender) ...<Widget>[

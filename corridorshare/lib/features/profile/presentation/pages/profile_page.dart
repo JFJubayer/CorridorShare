@@ -1,6 +1,7 @@
 import 'package:corridorshare/core/presentation/widgets/nav_circle_button.dart';
 import 'package:corridorshare/core/router/app_router.dart';
 import 'package:corridorshare/core/theme/app_colors.dart';
+import 'package:corridorshare/core/utils/format_bdt.dart';
 import 'package:corridorshare/features/auth/domain/entities/auth_user.dart';
 import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
 import 'package:corridorshare/features/parcels/presentation/providers/parcel_providers.dart';
@@ -17,6 +18,8 @@ class ProfilePage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Resolved here so the answer is ready when the help sheet opens.
+    ref.watch(isAdminProvider);
     final AppLocalizations l10n = AppLocalizations.of(context);
     final Locale currentLocale = ref.watch(localeControllerProvider);
     final AuthUser? user = ref.watch(currentUserProvider);
@@ -26,8 +29,8 @@ class ProfilePage extends ConsumerWidget {
     final String displayName = user != null && user.name.isNotEmpty
         ? user.name
         : (user != null && user.email.isNotEmpty
-            ? user.email.split('@').first
-            : 'Tania Rahman');
+              ? user.email.split('@').first
+              : 'Tania Rahman');
 
     final String displayContact = _formatContact(user);
 
@@ -54,12 +57,10 @@ class ProfilePage extends ConsumerWidget {
 
     // Wallet balance
     final walletAsync = ref.watch(userWalletProvider(activeUserId));
-    final String walletBalanceText = walletAsync.maybeWhen(
-      data: (wallet) {
-        final int balance = wallet.balance.toInt();
-        return _formatCurrency(balance);
-      },
-      orElse: () => '1,250',
+    final String walletBalanceText = walletAsync.when(
+      data: (wallet) => formatBdt(wallet.balance),
+      loading: () => '...',
+      error: (_, _) => 'Unavailable',
     );
 
     final bool isBangla = currentLocale.languageCode == 'bn';
@@ -209,8 +210,8 @@ class ProfilePage extends ConsumerWidget {
                                 fontSize: 11,
                                 fontWeight: FontWeight.w800,
                                 color: isVerified
-                                  ? AppColors.darkCharcoal
-                                  : AppColors.ticketMutedText,
+                                    ? AppColors.darkCharcoal
+                                    : AppColors.ticketMutedText,
                               ),
                             ),
                           ],
@@ -236,8 +237,10 @@ class ProfilePage extends ConsumerWidget {
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(20),
-                      border:
-                          Border.all(color: AppColors.cardBorder, width: 1.2),
+                      border: Border.all(
+                        color: AppColors.cardBorder,
+                        width: 1.2,
+                      ),
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -286,8 +289,10 @@ class ProfilePage extends ConsumerWidget {
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(20),
-                      border:
-                          Border.all(color: AppColors.cardBorder, width: 1.2),
+                      border: Border.all(
+                        color: AppColors.cardBorder,
+                        width: 1.2,
+                      ),
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -325,8 +330,10 @@ class ProfilePage extends ConsumerWidget {
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(20),
-                      border:
-                          Border.all(color: AppColors.cardBorder, width: 1.2),
+                      border: Border.all(
+                        color: AppColors.cardBorder,
+                        width: 1.2,
+                      ),
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -373,6 +380,7 @@ class ProfilePage extends ConsumerWidget {
                   key: const Key('myParcelsTile'),
                   icon: Icons.view_in_ar_outlined,
                   title: 'My parcels',
+                  subtitle: 'Parcels you are sending',
                   trailing: const Icon(
                     Icons.chevron_right,
                     color: AppColors.ticketMutedText,
@@ -388,11 +396,33 @@ class ProfilePage extends ConsumerWidget {
                   endIndent: 16,
                 ),
 
+                // Trips the user posted as a traveller
+                _ProfileMenuTile(
+                  key: const Key('myTripsTile'),
+                  icon: Icons.directions_bus_filled_outlined,
+                  title: 'My trips',
+                  subtitle: 'Trips you posted and parcels you carry',
+                  trailing: const Icon(
+                    Icons.chevron_right,
+                    color: AppColors.ticketMutedText,
+                    size: 20,
+                  ),
+                  onTap: () => context.go('${AppRoutes.myPosts}?tab=carrying'),
+                ),
+                const Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: AppColors.cardBorder,
+                  indent: 16,
+                  endIndent: 16,
+                ),
+
                 // Deals (Carrying & Sending)
                 _ProfileMenuTile(
                   key: const Key('dealsTile'),
                   icon: Icons.handshake_outlined,
                   title: 'Deals',
+                  subtitle: 'Agreed deliveries: pickup, PIN and tracking',
                   trailing: const Icon(
                     Icons.chevron_right,
                     color: AppColors.ticketMutedText,
@@ -413,6 +443,7 @@ class ProfilePage extends ConsumerWidget {
                   key: const Key('historyTile'),
                   icon: Icons.history_rounded,
                   title: 'History',
+                  subtitle: 'Completed and cancelled',
                   trailing: const Icon(
                     Icons.chevron_right,
                     color: AppColors.ticketMutedText,
@@ -437,7 +468,7 @@ class ProfilePage extends ConsumerWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       Text(
-                        '৳$walletBalanceText',
+                        walletBalanceText,
                         key: const Key('walletBalanceDisplay'),
                         style: const TextStyle(
                           fontSize: 15,
@@ -453,7 +484,11 @@ class ProfilePage extends ConsumerWidget {
                       ),
                     ],
                   ),
-                  onTap: () => context.push(AppRoutes.wallet),
+                  onTap: () {
+                    // A delivery may have changed on the other person's phone.
+                    ref.invalidate(userWalletProvider(activeUserId));
+                    context.push(AppRoutes.wallet);
+                  },
                 ),
                 const Divider(
                   height: 1,
@@ -507,7 +542,10 @@ class ProfilePage extends ConsumerWidget {
                     color: AppColors.ticketMutedText,
                     size: 20,
                   ),
-                  onTap: () => _showHelpSheet(context),
+                  onTap: () => _showHelpSheet(
+                    context,
+                    isAdmin: ref.read(isAdminProvider).asData?.value ?? false,
+                  ),
                 ),
                 const Divider(
                   height: 1,
@@ -575,15 +613,6 @@ class ProfilePage extends ConsumerWidget {
     return '+880 1712-••••14';
   }
 
-  static String _formatCurrency(int amount) {
-    if (amount >= 1000) {
-      final thousands = amount ~/ 1000;
-      final remainder = (amount % 1000).toString().padLeft(3, '0');
-      return '$thousands,$remainder';
-    }
-    return amount.toString();
-  }
-
   void _showReviewsSheet(BuildContext context, String userId) {
     showModalBottomSheet<void>(
       context: context,
@@ -625,7 +654,7 @@ class ProfilePage extends ConsumerWidget {
     );
   }
 
-  void _showHelpSheet(BuildContext context) {
+  void _showHelpSheet(BuildContext context, {required bool isAdmin}) {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -698,27 +727,28 @@ class ProfilePage extends ConsumerWidget {
                 ),
                 subtitle: Text('support@corridorshare.com'),
               ),
-              ListTile(
-                key: const Key('adminDashboardTile'),
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(
-                  Icons.admin_panel_settings_outlined,
-                  color: AppColors.darkCharcoal,
+              if (isAdmin)
+                ListTile(
+                  key: const Key('adminDashboardTile'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(
+                    Icons.admin_panel_settings_outlined,
+                    color: AppColors.darkCharcoal,
+                  ),
+                  title: const Text(
+                    'Admin Dashboard',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                  ),
+                  subtitle: const Text('Platform health and dispute queue'),
+                  trailing: const Icon(
+                    Icons.chevron_right,
+                    color: AppColors.ticketMutedText,
+                  ),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    context.push(AppRoutes.admin);
+                  },
                 ),
-                title: const Text(
-                  'Admin Dashboard',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-                ),
-                subtitle: const Text('Platform health and dispute queue'),
-                trailing: const Icon(
-                  Icons.chevron_right,
-                  color: AppColors.ticketMutedText,
-                ),
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  context.push(AppRoutes.admin);
-                },
-              ),
             ],
           ),
         );
@@ -830,9 +860,13 @@ class _ProfileMenuTile extends StatelessWidget {
     required this.onTap,
     this.iconColor = AppColors.darkCharcoal,
     this.titleColor = AppColors.darkCharcoal,
+    this.subtitle,
     this.trailing,
     super.key,
   });
+
+  /// One line saying what is behind the tile.
+  final String? subtitle;
 
   final IconData icon;
   final Color iconColor;
@@ -854,6 +888,16 @@ class _ProfileMenuTile extends StatelessWidget {
           color: titleColor,
         ),
       ),
+      subtitle: subtitle == null
+          ? null
+          : Text(
+              subtitle!,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: AppColors.ticketMutedText,
+              ),
+            ),
       trailing: trailing,
       contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 2),
       visualDensity: const VisualDensity(horizontal: 0, vertical: -1),

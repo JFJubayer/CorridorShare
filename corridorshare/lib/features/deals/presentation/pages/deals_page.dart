@@ -1,9 +1,12 @@
 import 'package:corridorshare/core/errors/failure.dart';
+import 'package:corridorshare/core/media/network_photo_thumbnail.dart';
 import 'package:corridorshare/core/router/app_router.dart';
+import 'package:corridorshare/core/utils/format_bdt.dart';
 import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
 import 'package:corridorshare/features/delivery/domain/entities/delivery.dart';
 import 'package:corridorshare/features/delivery/domain/entities/delivery_status.dart';
 import 'package:corridorshare/features/delivery/presentation/providers/delivery_providers.dart';
+import 'package:corridorshare/features/delivery/presentation/widgets/pickup_handover_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -95,19 +98,21 @@ class _DealsPageState extends ConsumerState<DealsPage> {
     }
   }
 
+  /// Pickup needs a photo of the parcel as proof, so it is confirmed in the
+  /// pickup sheet, which reports its own errors and closes with `true` once
+  /// the pickup is recorded.
   Future<void> _confirmPickup(Delivery delivery) async {
     setState(() => _errorMessage = null);
 
-    final ok = await ref
-        .read(deliveryActionControllerProvider.notifier)
-        .confirmPickup(
-          deliveryId: delivery.id,
-          photoUrl: 'handover://pickup-confirmed',
-        );
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => PickupHandoverSheet(delivery: delivery),
+    );
 
     if (!mounted) return;
 
-    if (ok) {
+    if (confirmed ?? false) {
       await HapticFeedback.mediumImpact();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -131,13 +136,6 @@ class _DealsPageState extends ConsumerState<DealsPage> {
           duration: const Duration(seconds: 3),
         ),
       );
-    } else {
-      final err = ref.read(deliveryActionControllerProvider).error;
-      setState(() {
-        _errorMessage = err is Failure
-            ? err.message
-            : 'Could not confirm pickup. Please try again.';
-      });
     }
   }
 
@@ -172,7 +170,7 @@ class _DealsPageState extends ConsumerState<DealsPage> {
               SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Delivery verified! Escrow released.',
+                  'Delivery verified!',
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
@@ -223,20 +221,6 @@ class _DealsPageState extends ConsumerState<DealsPage> {
       return parts[0].substring(0, parts[0].length >= 2 ? 2 : 1).toUpperCase();
     }
     return '?';
-  }
-
-  int _timelineStepForStatus(DeliveryStatus status) {
-    switch (status) {
-      case DeliveryStatus.matched:
-        return 2;
-      case DeliveryStatus.inTransit:
-        return 3;
-      case DeliveryStatus.delivered:
-        return 5;
-      case DeliveryStatus.disputed:
-      case DeliveryStatus.cancelled:
-        return 2;
-    }
   }
 
   @override
@@ -680,7 +664,9 @@ class _DealsPageState extends ConsumerState<DealsPage> {
 
     final dateTimeFmt = DateFormat('EEE d MMM, h:mm a');
     final dateOnlyFmt = DateFormat('EEE d MMM');
-    final timelineStep = _timelineStepForStatus(delivery.status);
+    final pickedUp = delivery.pickedUpAt != null ||
+        delivery.status == DeliveryStatus.inTransit;
+    final delivered = delivery.status == DeliveryStatus.delivered;
 
     final partnerName =
         isCarrier ? delivery.senderName : delivery.travellerName;
@@ -690,7 +676,7 @@ class _DealsPageState extends ConsumerState<DealsPage> {
         : 'Carrying your ${delivery.parcelTitle}';
     final routeText =
         '${delivery.fromDistrict} → ${delivery.toDistrict} · ${dateOnlyFmt.format(delivery.createdAt)}';
-    final priceAmount = delivery.agreedPrice.toInt();
+    final priceAmount = formatBdt(delivery.agreedPrice);
 
     final pinDigits = delivery.verificationPin.padRight(4, '•').split('');
 
@@ -703,7 +689,7 @@ class _DealsPageState extends ConsumerState<DealsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                // Card 1: Partner & Escrow Summary Card
+                // Partner and agreed price
                 Container(
                   decoration: BoxDecoration(
                     color: Colors.white,
@@ -781,13 +767,13 @@ class _DealsPageState extends ConsumerState<DealsPage> {
                       Row(
                         children: <Widget>[
                           const Icon(
-                            Icons.lock_outline_rounded,
+                            Icons.account_balance_wallet_outlined,
                             size: 16,
                             color: Color(0xFF555E52),
                           ),
                           const SizedBox(width: 6),
                           const Text(
-                            'ESCROW',
+                            'DEMO CREDIT',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
@@ -798,13 +784,7 @@ class _DealsPageState extends ConsumerState<DealsPage> {
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
-                              delivery.status == DeliveryStatus.delivered
-                                  ? (isCarrier
-                                      ? '৳$priceAmount released to you'
-                                      : '৳$priceAmount released')
-                                  : (isCarrier
-                                      ? 'You earn ৳$priceAmount on delivery'
-                                      : '৳$priceAmount held until delivery'),
+                              'Agreed price: $priceAmount',
                               textAlign: TextAlign.end,
                               style: const TextStyle(
                                 fontSize: 14.5,
@@ -822,7 +802,7 @@ class _DealsPageState extends ConsumerState<DealsPage> {
 
                 const SizedBox(height: 14),
 
-                // Card 2: 5-step Deal Status Timeline
+                // Delivery progress
                 Container(
                   decoration: BoxDecoration(
                     color: Colors.white,
@@ -835,48 +815,33 @@ class _DealsPageState extends ConsumerState<DealsPage> {
                     children: <Widget>[
                       _TimelineItem(
                         title: 'Agreed',
-                        subtitle:
-                            'Price ৳$priceAmount · ${dateTimeFmt.format(delivery.createdAt)}',
-                        isCompleted: timelineStep > 0,
-                        isActive: timelineStep == 0,
+                        subtitle: dateTimeFmt.format(delivery.createdAt),
+                        isCompleted: true,
+                        isActive: false,
                         hasConnector: true,
-                        isConnectorActive: timelineStep > 0,
-                      ),
-                      _TimelineItem(
-                        title: 'Paid (escrow)',
-                        subtitle: 'Held in CorridorShare escrow',
-                        isCompleted: timelineStep > 1,
-                        isActive: timelineStep == 1,
-                        hasConnector: true,
-                        isConnectorActive: timelineStep > 1,
+                        isConnectorActive: true,
                       ),
                       _TimelineItem(
                         title: 'Picked up',
                         subtitle: delivery.pickedUpAt != null
                             ? 'Picked up · ${dateTimeFmt.format(delivery.pickedUpAt!)}'
-                            : 'Waiting for carrier pickup',
-                        isCompleted: timelineStep > 2,
-                        isActive: timelineStep == 2,
+                            : (delivery.status == DeliveryStatus.matched
+                                ? 'Waiting for carrier pickup'
+                                : 'No pickup time recorded'),
+                        isCompleted: pickedUp,
+                        isActive: delivery.status == DeliveryStatus.matched,
                         hasConnector: true,
-                        isConnectorActive: timelineStep > 2,
+                        isConnectorActive: pickedUp,
                       ),
                       _TimelineItem(
                         title: 'Delivered',
                         subtitle: delivery.deliveredAt != null
                             ? 'Delivered · ${dateTimeFmt.format(delivery.deliveredAt!)}'
-                            : 'Waiting for handover code',
-                        isCompleted: timelineStep > 3,
-                        isActive: timelineStep == 3,
-                        hasConnector: true,
-                        isConnectorActive: timelineStep > 3,
-                      ),
-                      _TimelineItem(
-                        title: 'Money released',
-                        subtitle: delivery.status == DeliveryStatus.delivered
-                            ? 'Released to ${delivery.travellerName}'
-                            : 'To ${delivery.travellerName} after delivery',
-                        isCompleted: timelineStep >= 4,
-                        isActive: timelineStep == 4,
+                            : (delivery.status == DeliveryStatus.inTransit
+                                ? 'Waiting for handover code'
+                                : 'No delivery time recorded'),
+                        isCompleted: delivered,
+                        isActive: delivery.status == DeliveryStatus.inTransit,
                         hasConnector: false,
                         isConnectorActive: false,
                       ),
@@ -885,6 +850,38 @@ class _DealsPageState extends ConsumerState<DealsPage> {
                 ),
 
                 const SizedBox(height: 14),
+
+                // Pickup proof photo, for both the sender and the carrier
+                if (isNetworkPhotoUrl(delivery.pickupPhotoUrl)) ...<Widget>[
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: cardBorderColor, width: 1.2),
+                    ),
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        const Text(
+                          'PICKUP PHOTO',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.9,
+                            color: Color(0xFF6E786B),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        NetworkPhotoThumbnail(
+                          key: const Key('pickupPhotoThumbnail'),
+                          url: delivery.pickupPhotoUrl!,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                ],
 
                 // Card 3: Contextual Status / Handover Action Card
                 if (delivery.status == DeliveryStatus.disputed)
@@ -956,20 +953,18 @@ class _DealsPageState extends ConsumerState<DealsPage> {
                       borderRadius: BorderRadius.circular(24),
                     ),
                     padding: const EdgeInsets.all(20),
-                    child: Row(
+                    child: const Row(
                       children: <Widget>[
-                        const Icon(
+                        Icon(
                           Icons.check_circle,
                           color: limeAccent,
                           size: 28,
                         ),
-                        const SizedBox(width: 12),
+                        SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            isCarrier
-                                ? 'Delivery completed! ৳$priceAmount has been released to your wallet.'
-                                : 'Delivery completed! ৳$priceAmount has been released to ${delivery.travellerName}.',
-                            style: const TextStyle(
+                            'Delivery completed. Check your demo wallet for transactions.',
+                            style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
                               color: Colors.white,
@@ -1008,17 +1003,6 @@ class _DealsPageState extends ConsumerState<DealsPage> {
                             color: darkCharcoal,
                           ),
                         ),
-                        if (_errorMessage != null) ...<Widget>[
-                          const SizedBox(height: 10),
-                          Text(
-                            _errorMessage!,
-                            style: const TextStyle(
-                              color: Color(0xFFB83A3A),
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
                         const SizedBox(height: 16),
                         SizedBox(
                           width: double.infinity,

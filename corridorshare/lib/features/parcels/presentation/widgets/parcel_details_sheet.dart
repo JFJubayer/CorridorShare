@@ -1,6 +1,7 @@
 import 'package:corridorshare/core/router/app_router.dart';
 import 'package:corridorshare/core/theme/app_colors.dart';
 import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
+import 'package:corridorshare/features/chats/domain/entities/chat_ids.dart';
 import 'package:corridorshare/features/matching/domain/services/match_engine.dart';
 import 'package:corridorshare/features/offers/presentation/widgets/make_offer_sheet.dart';
 import 'package:corridorshare/features/parcels/domain/entities/parcel.dart';
@@ -584,9 +585,16 @@ class _ParcelDetailsSheetState extends ConsumerState<ParcelDetailsSheet> {
                 // Chat button
                 OutlinedButton.icon(
                   onPressed: () {
+                    final me = ref.read(currentUserProvider)?.id;
+                    if (me == null || me.isEmpty || me == parcel.senderId) {
+                      return;
+                    }
                     final router = GoRouter.maybeOf(context);
                     Navigator.of(context).pop();
-                    router?.push('${AppRoutes.chats}/sender_${parcel.senderId}');
+                    router?.push(
+                      '${AppRoutes.chats}/${ChatIds.direct(me, parcel.senderId)}',
+                      extra: parcel.senderName,
+                    );
                   },
                   icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
                   label: const Text('Message'),

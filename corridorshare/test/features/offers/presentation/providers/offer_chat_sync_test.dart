@@ -56,7 +56,7 @@ void main() {
     final created = await travellerContainer
         .read(offerActionControllerProvider.notifier)
         .createOffer(offer);
-    expect(created, isTrue);
+    expect(created?.id, offer.id);
 
     // Traveller sees initial message in chatbox and conversations list
     final travellerMsgs = await travellerContainer

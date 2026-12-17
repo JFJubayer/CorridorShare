@@ -42,11 +42,13 @@ class ReportDispute {
 
         return updateRes.fold(
           (disputedDelivery) async {
-            // Transition underlying parcel to disputed
-            await _parcelRepository.updateParcelStatus(
-              id: disputedDelivery.parcelId,
-              status: ParcelStatus.disputed,
-            );
+            if (!_deliveryRepository.keepsParcelInStep) {
+              // Transition underlying parcel to disputed
+              await _parcelRepository.updateParcelStatus(
+                id: disputedDelivery.parcelId,
+                status: ParcelStatus.disputed,
+              );
+            }
             return Ok<Delivery>(disputedDelivery);
           },
           (failure) => Err<Delivery>(failure),

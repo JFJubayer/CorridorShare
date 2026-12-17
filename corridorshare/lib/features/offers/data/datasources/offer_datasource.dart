@@ -1,6 +1,11 @@
 import 'package:corridorshare/features/offers/data/models/offer_dto.dart';
 
 abstract class OfferDataSource {
+  /// Whether [acceptOffer], when it completes an agreement, also marks the
+  /// parcel as matched, reserves the trip's capacity and creates the delivery
+  /// in the same atomic write. Callers must then not repeat those steps.
+  bool get settlesAgreementAtomically;
+
   Future<OfferDto> createOffer(OfferDto offer);
 
   Future<OfferDto> counterOffer({

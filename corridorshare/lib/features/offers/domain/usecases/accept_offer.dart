@@ -15,12 +15,10 @@ class AcceptOffer {
   const AcceptOffer(
     this._offerRepository,
     this._parcelRepository, {
-    TripRepository? tripRepository,
-    HoldEscrow? holdEscrow,
-    DeliveryRepository? deliveryRepository,
-  })  : _tripRepository = tripRepository,
-        _holdEscrow = holdEscrow,
-        _deliveryRepository = deliveryRepository;
+    this._tripRepository,
+    this._holdEscrow,
+    this._deliveryRepository,
+  });
 
   final OfferRepository _offerRepository;
   final ParcelRepository _parcelRepository;
@@ -40,17 +38,24 @@ class AcceptOffer {
     switch (result) {
       case Ok<Offer>(:final value):
         if (value.status == OfferStatus.accepted) {
-          try {
-            await _parcelRepository.updateParcelStatus(
-              id: value.parcelId,
-              status: ParcelStatus.matched,
-            );
-          } catch (_) {
-            // Parcel status transition non-blocking for offer acceptance
+          // A repository that settles the agreement atomically has already
+          // matched the parcel, reserved the trip and created the delivery,
+          // in the same write that accepted the offer.
+          final bool settled = _offerRepository.settlesAgreementAtomically;
+
+          if (!settled) {
+            try {
+              await _parcelRepository.updateParcelStatus(
+                id: value.parcelId,
+                status: ParcelStatus.matched,
+              );
+            } catch (_) {
+              // Parcel status transition non-blocking for offer acceptance
+            }
           }
 
           // Decrement trip capacity & increment bookedKg (transition to full if capacity reached)
-          if (_tripRepository != null && value.tripId.isNotEmpty) {
+          if (!settled && _tripRepository != null && value.tripId.isNotEmpty) {
             try {
               final tripRes = await _tripRepository.getTripById(value.tripId);
               if (tripRes.isOk) {
@@ -93,7 +98,9 @@ class AcceptOffer {
           }
 
           // Create authoritative Delivery record for lifecycle tracking
-          if (_deliveryRepository != null && value.id.isNotEmpty) {
+          if (!settled &&
+              _deliveryRepository != null &&
+              value.id.isNotEmpty) {
             try {
               final now = DateTime.now();
               final pin =

@@ -170,6 +170,21 @@ class InMemoryChatDataSource implements ChatDataSource {
   }
 
   @override
+  Stream<List<ChatConversation>> watchConversations(
+    String currentUserId,
+  ) async* {
+    yield await getConversations(currentUserId);
+    yield* _broadcastController.stream
+        .asyncMap((_) => getConversations(currentUserId));
+  }
+
+  @override
+  Future<void> markConversationRead(
+    String conversationId,
+    String userId,
+  ) async {}
+
+  @override
   Future<List<ChatConversation>> getConversations(String currentUserId) async {
     final userOffers = await _offerDataSource.getOffersForUser(currentUserId);
     final conversations = <ChatConversation>[];

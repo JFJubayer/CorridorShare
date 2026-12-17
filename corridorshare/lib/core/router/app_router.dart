@@ -86,6 +86,11 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
         return AppRoutes.home;
       }
 
+      if (state.matchedLocation.startsWith(AppRoutes.admin) &&
+          ref.read(isAdminProvider).asData?.value != true) {
+        return AppRoutes.home;
+      }
+
       return null;
     },
     routes: <RouteBase>[
@@ -172,6 +177,7 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
         builder: (BuildContext context, GoRouterState state) =>
             ChatConversationPage(
           offerId: state.pathParameters['id']!,
+          counterpartName: state.extra is String ? state.extra as String : null,
         ),
       ),
       GoRoute(
@@ -209,7 +215,10 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
               GoRoute(
                 path: AppRoutes.myPosts,
                 builder: (BuildContext context, GoRouterState state) =>
-                    const MyPostsPage(),
+                    MyPostsPage(
+                  initialTab:
+                      state.uri.queryParameters['tab'] == 'carrying' ? 1 : 0,
+                ),
               ),
             ],
           ),

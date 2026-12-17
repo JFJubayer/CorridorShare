@@ -12,7 +12,10 @@ evaluate both during the CSE-3102 sprint.
 - Flutter (stable), Dart 3.12, Material 3
 - Riverpod for state, go_router for routing
 - freezed + json_serializable for models
-- Firebase: Auth (phone OTP), Firestore, Storage, Cloud Functions, FCM
+- Firebase: Auth (email/password, phone OTP), Firestore. Cloud Functions are
+  written (`functions/`) but not deployed or called yet
+- Cloudinary for image storage (unsigned upload preset); `image_picker` for
+  the camera and photo library. Used by the pickup-proof photo so far
 - `flutter_localizations` + ARB (`en`, `bn`)
 
 ## Folder layout
@@ -32,40 +35,66 @@ test/
   core/ features/
 tool/
   run_emulators.sh     // Firebase emulator suite
-firestore.rules        // deny-by-default + users/{uid} + admin claim
-storage.rules          // NID path only
+firestore.rules        // deny-by-default, participant-only access, admin claim
+rules-test/            // emulator tests for firestore.rules
 firebase.json
 ```
 
 ## Quick start
 
+Requires **Flutter 3.44.6** (Dart 3.12.2), the version recorded in `.metadata`
+and pinned in CI. Newer stable releases deprecate `package:flutter/material.dart`
+and fail analysis.
+
 ```bash
+cp .env.example .env        # then set CLOUDINARY_CLOUD_NAME
 flutter pub get
+flutter run                 # Android, iOS or web: uses the live Firebase project
+```
+
+`.env` is bundled into the app, so it must exist before any build or test, and
+it must only hold client-side identifiers (never secrets). It is gitignored.
+
+Generated code (`*.freezed.dart`, `*.g.dart`, `lib/l10n/generated/`) is
+committed. Regenerate after changing a model or an ARB file:
+
+```bash
 dart run build_runner build --delete-conflicting-outputs
-flutter run
 ```
 
-The app boots without a Firebase project. To wire Firebase:
+### Data modes
+
+| How it is started | Data |
+| --- | --- |
+| `flutter run` on Android, iOS, web | Live Firebase project (`corridorshare-dev`) through the native SDK |
+| `flutter run -d linux` | Same project over REST. Development only: `Rest*DataSource` classes cache locally, load demo seed data and hide server errors |
+| `flutter run --dart-define=FIREBASE_ENABLED=false` | No backend. In-memory demo data that resets on restart |
+
+### Building for Android on a low-memory machine
+
+`android/gradle.properties` (Flutter's default) allows Gradle an 8 GB heap. On
+a machine with 8 GB of RAM or less this can freeze the system. Cap it for your
+own machine in `~/.gradle/gradle.properties`, which overrides the project file:
+
+```properties
+org.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=1g
+```
+
+## Checks
 
 ```bash
-dart pub global activate flutterfire_cli
-flutterfire configure
-flutter run --dart-define=FIREBASE_ENABLED=true
+tool/check.sh               # analyze + tests + Cloud Functions build
+cd rules-test && npm install && npm test   # firestore.rules on the emulator (needs Java 11+)
 ```
 
-Local emulators:
+CI (`.github/workflows/corridorshare-ci.yml` at the repository root) runs
+analysis and tests on every push and pull request that touches `corridorshare/`.
 
-```bash
-tool/run_emulators.sh
-```
+## Deploying
 
-## CI
-
-`.github/workflows/corridorshare-mobile-ci.yml` runs `flutter pub get`,
-`build_runner build`, `flutter analyze`, and `flutter test` on every push and
-PR that touches `corridorshare/**` or the workflow file. The workflow is
-co-located inside this subproject for review and will be hoisted to the
-monorepo's `.github/workflows/` when the team is ready to enable it.
+See [docs/production_readiness.md](docs/production_readiness.md) for the
+deployment steps, what has been verified, and what is still missing before
+this can be offered to the public.
 
 ## Increments Delivered & Verified (CSE-3102)
 
@@ -98,14 +127,7 @@ All four course increments have been built, rigorously tested, and verified:
    - Administrative KPI dashboard and dispute escalation queue with refund/payout actions.
    - [docs/increment_4.md](docs/increment_4.md)
 
-### Verification & Testing Status
-
-```bash
-flutter analyze   # 0 issues found
-flutter test      # 119/119 tests passing (100%)
-```
-
 ## Contributing
 
-Open an issue or branch off `main`. Run `flutter analyze` and `flutter test`
-locally before pushing. Keep PRs small, well-tested, and adhering to Clean Architecture.
+Branch off `parted`. Run `tool/check.sh` before pushing, and the rules tests
+when `firestore.rules` changes. Keep PRs small and tested.

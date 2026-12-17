@@ -1,6 +1,7 @@
 import 'package:corridorshare/core/router/app_router.dart';
 import 'package:corridorshare/core/theme/app_colors.dart';
 import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
+import 'package:corridorshare/features/chats/domain/entities/chat_ids.dart';
 import 'package:corridorshare/features/offers/presentation/widgets/make_offer_sheet.dart';
 import 'package:corridorshare/features/parcels/domain/entities/parcel_status.dart';
 import 'package:corridorshare/features/parcels/presentation/providers/parcel_providers.dart';
@@ -281,8 +282,16 @@ class TripDetailsSheet extends ConsumerWidget {
                 // Chat button
                 OutlinedButton.icon(
                   onPressed: () {
+                    final me = currentUser?.id;
+                    if (me == null || me.isEmpty || me == trip.travellerId) {
+                      return;
+                    }
+                    final router = GoRouter.of(context);
                     Navigator.of(context).pop();
-                    context.push('${AppRoutes.chats}/traveller_${trip.travellerId}');
+                    router.push(
+                      '${AppRoutes.chats}/${ChatIds.direct(me, trip.travellerId)}',
+                      extra: trip.travellerName,
+                    );
                   },
                   icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
                   label: const Text('Message'),
@@ -323,7 +332,7 @@ class TripDetailsSheet extends ConsumerWidget {
                           }
                         },
                         loading: () {},
-                        error: (_, __) {},
+                        error: (_, _) {},
                       );
                     },
                     style: FilledButton.styleFrom(

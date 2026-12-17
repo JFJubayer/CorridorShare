@@ -114,17 +114,25 @@ class _MakeOfferSheetState extends ConsumerState<MakeOfferSheet> {
       receiverPhone: widget.parcel.receiverPhone,
     );
 
-    if (confirmed != true) return;
+    if (!mounted || confirmed != true) return;
 
-    final success = await ref
+    final created = await ref
         .read(offerActionControllerProvider.notifier)
         .createOffer(offer);
 
-    if (mounted && success) {
+    if (mounted && created != null) {
+      final messageError = ref.read(offerActionControllerProvider).errorMessage;
+      if (messageError != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Offer saved, but message not sent. $messageError'),
+          ),
+        );
+      }
       final router = GoRouter.maybeOf(context);
-      Navigator.of(context).pop(offer);
+      Navigator.of(context).pop(created);
       if (router != null) {
-        await router.push('${AppRoutes.chats}/${offer.id}');
+        await router.push('${AppRoutes.chats}/${created.id}');
       }
     }
   }

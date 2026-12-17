@@ -324,6 +324,54 @@ class AppLocalizationsBn extends AppLocalizations {
   String get confirmPickupAction => 'পিকআপ নিশ্চিত করুন';
 
   @override
+  String get pickupPhotoEmptyHint => 'পার্সেল গ্রহণের সময় তার একটি ছবি তুলুন';
+
+  @override
+  String get pickupPhotoRequiredHint =>
+      'পিকআপ নিশ্চিত করতে পার্সেলের একটি ছবি যোগ করুন। কোনো বিরোধ হলে আপনি কী গ্রহণ করেছেন, এটি তার প্রমাণ।';
+
+  @override
+  String get pickupPhotoUploading => 'ছবি আপলোড হচ্ছে…';
+
+  @override
+  String get pickupPhotoUploadFailed =>
+      'ছবি আপলোড করা যায়নি। আবার চেষ্টা করুন।';
+
+  @override
+  String get pickupConfirmFailed =>
+      'পিকআপ নিশ্চিত করা যায়নি। আবার চেষ্টা করুন।';
+
+  @override
+  String get photoTakeAction => 'ছবি তুলুন';
+
+  @override
+  String get photoChooseAction => 'ছবি বেছে নিন';
+
+  @override
+  String get photoRetakeAction => 'আবার তুলুন';
+
+  @override
+  String get photoChooseAnotherAction => 'অন্য ছবি নিন';
+
+  @override
+  String get photoRemoveAction => 'ছবি সরান';
+
+  @override
+  String get photoPickFailed => 'ছবিটি নেওয়া যায়নি। আবার চেষ্টা করুন।';
+
+  @override
+  String get photoPreviewUnavailable => 'এই ছবির প্রিভিউ দেখানো যাচ্ছে না';
+
+  @override
+  String get photoLoadFailed => 'ছবি লোড করা যায়নি';
+
+  @override
+  String get photoViewAction => 'ছবি দেখুন';
+
+  @override
+  String get photoCloseAction => 'বন্ধ করুন';
+
+  @override
   String get recipientHandoverPinLabel => 'প্রাপকের ডেলিভারি পিন';
 
   @override

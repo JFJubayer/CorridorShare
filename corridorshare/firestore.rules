@@ -2,7 +2,7 @@ rules_version = '2';
 
 // CorridorShare Firestore Security Rules
 // Enforces least-privilege access, participant-only boundary isolation,
-// and server-authoritative wallet/deal lockdown.
+// an append-only demo-credit ledger and server-authoritative deal lockdown.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -16,42 +16,221 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isSignedIn() && request.auth.token.admin == true;
+      return isSignedIn() && request.auth.token.get('admin', false) == true;
     }
 
     function getUserData(userId) {
       return get(/databases/$(database)/documents/users/$(userId)).data;
     }
 
+    function authIsVerified() {
+      return request.auth.token.get('email_verified', false) == true
+        || request.auth.token.get('phone_number', '') != '';
+    }
+
+    function trustFlagsAreProven(data) {
+      return (data.get('verified', false) == false && data.get('isPhoneVerified', false) == false)
+        || authIsVerified();
+    }
+
+    // A time as the app writes it (DateTime.toIso8601String) and must be
+    // able to read it back: one that does not parse would break the screen
+    // of whoever the document is shown to.
+    function isIsoTime(value) {
+      return value is string
+        && value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,9})?Z?$');
+    }
+
+    function trustFlagsUnchanged() {
+      return request.resource.data.get('verified', false) == resource.data.get('verified', false)
+        && request.resource.data.get('isPhoneVerified', false) == resource.data.get('isPhoneVerified', false);
+    }
+
     // --- Users & Profiles ---
     match /users/{userId} {
       // Basic profile reading allowed for signed-in peers to view counterpart info
       allow read: if isSignedIn();
-      // Owner can update general profile, but cannot self-approve identity verification
-      allow create: if isOwner(userId) && (!('isIdentityApproved' in request.resource.data) || request.resource.data.isIdentityApproved == false);
-      allow update: if (isOwner(userId) && (!('isIdentityApproved' in request.resource.data) || request.resource.data.isIdentityApproved == resource.data.isIdentityApproved)) || isAdmin();
+      // The owner manages their own profile but cannot grant themselves trust:
+      //  - identity approval is admin-only
+      //  - `verified` / `isPhoneVerified` may only be true when the sign-in
+      //    token itself proves a verified phone number or email address
+      //  - the rating starts at 5.0 and is not editable by its owner
+      allow create: if isOwner(userId)
+        && request.resource.data.get('isIdentityApproved', false) == false
+        && request.resource.data.get('ratingAvg', 5.0) == 5.0
+        && trustFlagsAreProven(request.resource.data);
+      allow update: if isAdmin() || (isOwner(userId)
+        && request.resource.data.get('isIdentityApproved', false) == resource.data.get('isIdentityApproved', false)
+        && request.resource.data.get('ratingAvg', 5.0) == resource.data.get('ratingAvg', 5.0)
+        && (trustFlagsUnchanged() || trustFlagsAreProven(request.resource.data)));
       allow delete: if isAdmin();
 
-      // Wallet is strictly server-authoritative (Cloud Functions only)
-      match /wallet/{document=**} {
-        allow read: if isOwner(userId) || isAdmin();
-        allow write: if false;
-      }
-
+      // --- Demo wallet ---
+      // Play money: topping up is free. There is no stored balance, only
+      // this ledger, which its owner appends to and nobody can change. The
+      // balance is the sum of the entries, so the rules cannot check that a
+      // hold or a withdrawal is covered: that is left to the app.
+      //
+      // What the rules do guarantee is that escrow and earnings match a
+      // real delivery. An entry that belongs to a delivery has an id made
+      // from the delivery's id, so it exists once, and is for the agreed
+      // price, in the ledger of the right person, in the right state of the
+      // delivery:
+      //   hold_<id>     sender     escrowHold     agreed and not refunded
+      //   release_<id>  sender     escrowRelease  delivered, and held
+      //   payout_<id>   traveller  escrowRelease  delivered
+      //   refund_<id>   sender     refund         refunded, and held
+      // "Refunded" is a cancelled delivery, or one whose dispute support
+      // closed in the sender's favour by setting escrowRefunded on it, which
+      // the deliveries rules let only an admin do. Amounts are positive; the
+      // prefix of the id says which way an entry counts.
+      //
+      // A payout does not wait for the sender's hold: a deal can be agreed
+      // without credit, and its traveller is paid for delivering all the same.
       match /wallet_transactions/{txId} {
+        function entry() {
+          return request.resource.data;
+        }
+
+        function delivery() {
+          return get(/databases/$(database)/documents/deliveries/$(entry().referenceId)).data;
+        }
+
+        function isRefunded(data) {
+          return data.status == 'cancelled'
+            || data.get('escrowRefunded', false) == true;
+        }
+
+        function isPaidOut(data) {
+          return data.status == 'delivered' && !isRefunded(data);
+        }
+
+        // Whether this ledger has the given entry for the same delivery.
+        function has(prefix) {
+          return exists(/databases/$(database)/documents/users/$(userId)/wallet_transactions/$(prefix + entry().referenceId));
+        }
+
+        function isWellFormed() {
+          return entry().keys().hasOnly(['id', 'userId', 'type', 'amount', 'referenceId', 'description', 'createdAt'])
+            && entry().id == txId
+            && entry().userId == userId
+            && entry().amount is number
+            && entry().amount > 0
+            && entry().amount <= 1000000000
+            && entry().description is string
+            && entry().description.size() <= 200
+            && isIsoTime(entry().createdAt);
+        }
+
+        function isForDelivery(prefix, type) {
+          return entry().referenceId is string
+            && txId == prefix + entry().referenceId
+            && entry().type == type
+            && entry().amount == delivery().agreedPrice;
+        }
+
+        // Free demo credit, up to ৳50,000 at a time.
+        function isTopUp() {
+          return txId.matches('^topup_[A-Za-z0-9]{1,40}$')
+            && entry().type == 'topUp'
+            && !('referenceId' in entry())
+            && entry().amount <= 50000;
+        }
+
+        // A simulated payout. The app records it with the type "refund".
+        function isWithdrawal() {
+          return txId.matches('^withdraw_[A-Za-z0-9]{1,40}$')
+            && entry().type == 'refund'
+            && !('referenceId' in entry());
+        }
+
+        function isHold() {
+          return isForDelivery('hold_', 'escrowHold')
+            && delivery().senderId == userId
+            && delivery().status in ['matched', 'inTransit', 'disputed', 'delivered']
+            && !isRefunded(delivery());
+        }
+
+        function isRelease() {
+          return isForDelivery('release_', 'escrowRelease')
+            && delivery().senderId == userId
+            && isPaidOut(delivery())
+            && has('hold_')
+            && !has('refund_');
+        }
+
+        function isPayout() {
+          return isForDelivery('payout_', 'escrowRelease')
+            && delivery().travellerId == userId
+            && isPaidOut(delivery());
+        }
+
+        function isRefund() {
+          return isForDelivery('refund_', 'refund')
+            && delivery().senderId == userId
+            && isRefunded(delivery())
+            && has('hold_')
+            && !has('release_');
+        }
+
         allow read: if isOwner(userId) || isAdmin();
-        allow write: if false;
+        allow create: if isOwner(userId)
+          && isWellFormed()
+          && (isTopUp() || isWithdrawal() || isHold() || isRelease() || isPayout() || isRefund());
+        allow update, delete: if false;
       }
+    }
+
+    // --- Agreements ---
+    // There is no server code. An agreement is one client transaction that
+    // accepts the offer, matches the parcel, reserves the trip's capacity and
+    // creates the delivery, and these rules are what makes each of those
+    // writes legitimate: every cross-party write below is tied, with
+    // getAfter(), to the offer being accepted in the same commit.
+
+    // True only in the commit in which the offer becomes accepted. An offer
+    // that was accepted earlier cannot be used again to match another parcel
+    // or to book the trip a second time.
+    function isBeingAccepted(offerId) {
+      return get(/databases/$(database)/documents/offers/$(offerId)).data.status != 'accepted'
+        && getAfter(/databases/$(database)/documents/offers/$(offerId)).data.status == 'accepted';
     }
 
     // --- Trips ---
     // Requires authenticated traveller and valid capacity
     match /trips/{tripId} {
+      // The sender, completing an agreement, reserves the parcel's weight on
+      // the traveller's trip: nothing else changes, the weight added is that
+      // of the sender's own parcel, and the trip cannot be overbooked.
+      // 0.001 kg is the slack the app allows for sums of fractions.
+      function isReservedByAgreement() {
+        let offerId = request.resource.data.lastBookedOfferId;
+        let offer = getAfter(/databases/$(database)/documents/offers/$(offerId)).data;
+        let parcel = get(/databases/$(database)/documents/parcels/$(offer.parcelId)).data;
+        let weight = parcel.weightKg;
+        let booked = request.resource.data.bookedKg;
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bookedKg', 'status', 'lastBookedOfferId'])
+          && resource.data.status == 'open'
+          && isBeingAccepted(offerId)
+          && offer.tripId == tripId
+          && offer.travellerId == resource.data.travellerId
+          && offer.senderId == request.auth.uid
+          && parcel.senderId == request.auth.uid
+          && weight > 0
+          && booked == resource.data.get('bookedKg', 0) + weight
+          && booked <= resource.data.capacityKg + 0.001
+          && request.resource.data.status == (booked >= resource.data.capacityKg - 0.001 ? 'full' : 'open');
+      }
+
       allow read: if isSignedIn();
       allow create: if isSignedIn()
         && request.resource.data.travellerId == request.auth.uid
         && request.resource.data.capacityKg > 0;
-      allow update: if isSignedIn() && (resource.data.travellerId == request.auth.uid || isAdmin());
+      allow update: if isSignedIn() && (
+        resource.data.travellerId == request.auth.uid
+        || isAdmin()
+        || isReservedByAgreement()
+      );
       allow delete: if isSignedIn()
         && resource.data.travellerId == request.auth.uid
         && resource.data.status == 'open';
@@ -60,6 +239,38 @@ service cloud.firestore {
     // --- Parcels ---
     // Requires verified sender phone, declared no prohibited items, receiver contact info
     match /parcels/{parcelId} {
+      // The traveller, completing an agreement, takes the sender's open
+      // parcel out of the feed and links it to the offer and the trip.
+      function isMatchedByAgreement() {
+        let offerId = request.resource.data.offerId;
+        let offer = getAfter(/databases/$(database)/documents/offers/$(offerId)).data;
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'offerId', 'tripId'])
+          && resource.data.status == 'open'
+          && request.resource.data.status == 'matched'
+          && isBeingAccepted(offerId)
+          && offer.parcelId == parcelId
+          && offer.tripId == request.resource.data.tripId
+          && offer.senderId == resource.data.senderId
+          && offer.travellerId == request.auth.uid;
+      }
+
+      // The traveller carrying the parcel moves it one step at a time, and
+      // only to the status its delivery has once this commit is applied, so
+      // the parcel can never be ahead of the delivery (which has the PIN
+      // check). Parcels matched before agreements were linked have no
+      // offerId and cannot be moved this way.
+      function isFollowingItsDelivery() {
+        let delivery = getAfter(/databases/$(database)/documents/deliveries/$(resource.data.offerId)).data;
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && delivery.travellerId == request.auth.uid
+          && delivery.parcelId == parcelId
+          && request.resource.data.status == delivery.status
+          && (
+            (resource.data.status == 'matched' && request.resource.data.status in ['inTransit', 'disputed'])
+            || (resource.data.status == 'inTransit' && request.resource.data.status in ['delivered', 'disputed'])
+          );
+      }
+
       allow read: if isSignedIn();
       allow create: if isSignedIn()
         && request.resource.data.senderId == request.auth.uid
@@ -68,15 +279,42 @@ service cloud.firestore {
         && (request.resource.data.hasProhibitedItemsDeclaration == true || request.resource.data.isDeclaredNoProhibited == true)
         && request.resource.data.receiverName != null
         && request.resource.data.receiverPhone != null;
-      allow update: if isSignedIn() && (resource.data.senderId == request.auth.uid || isAdmin());
+      allow update: if isSignedIn() && (
+        resource.data.senderId == request.auth.uid
+        || isAdmin()
+        || isMatchedByAgreement()
+        || isFollowingItsDelivery()
+      );
       allow delete: if isSignedIn()
         && resource.data.senderId == request.auth.uid
         && resource.data.status == 'open';
     }
 
     // --- Offers ---
-    // Read & write strictly restricted to participants; no self-dealing
+    // Read & write strictly restricted to participants; no self-dealing.
+    // "accepted" is what every agreement rule trusts, so it has to mean that
+    // both people agreed to this price and these terms: nobody can accept in
+    // the other person's name, and an agreed offer is final.
     match /offers/{offerId} {
+      function isOpen(data) {
+        return data.status in ['proposed', 'pendingSender', 'pendingTraveller'];
+      }
+
+      function isSameDeal() {
+        return request.resource.data.price == resource.data.price
+          && request.resource.data.get('terms', null) == resource.data.get('terms', null);
+      }
+
+      // The other person's acceptance can be withdrawn by a counter-offer
+      // but never given, or carried over to a different price or terms.
+      function othersAcceptanceIsTheirs() {
+        return request.auth.uid == resource.data.senderId
+          ? (request.resource.data.get('travellerAccepted', false) == false
+            || (resource.data.get('travellerAccepted', false) == true && isSameDeal()))
+          : (request.resource.data.get('senderAccepted', false) == false
+            || (resource.data.get('senderAccepted', false) == true && isSameDeal()));
+      }
+
       allow read: if isSignedIn() && (
         resource.data.travellerId == request.auth.uid ||
         resource.data.senderId == request.auth.uid ||
@@ -86,12 +324,25 @@ service cloud.firestore {
         request.resource.data.travellerId == request.auth.uid ||
         request.resource.data.senderId == request.auth.uid
       ) && request.resource.data.senderId != request.resource.data.travellerId
-        && request.resource.data.price > 0;
-      allow update: if isSignedIn() && (
+        && request.resource.data.price > 0
+        && isOpen(request.resource.data)
+        && (request.auth.uid == request.resource.data.senderId
+          ? request.resource.data.get('travellerAccepted', false) == false
+          : request.resource.data.get('senderAccepted', false) == false);
+      allow update: if isAdmin() || (isSignedIn() && (
         resource.data.travellerId == request.auth.uid ||
-        resource.data.senderId == request.auth.uid ||
-        isAdmin()
-      );
+        resource.data.senderId == request.auth.uid
+      ) && isOpen(resource.data)
+        && request.resource.data.senderId == resource.data.senderId
+        && request.resource.data.travellerId == resource.data.travellerId
+        && request.resource.data.get('parcelId', '') == resource.data.get('parcelId', '')
+        && request.resource.data.get('tripId', '') == resource.data.get('tripId', '')
+        && request.resource.data.price > 0
+        && othersAcceptanceIsTheirs()
+        && (request.resource.data.status != 'accepted' || (
+          request.resource.data.get('senderAccepted', false) == true
+          && request.resource.data.get('travellerAccepted', false) == true
+        )));
       allow delete: if isAdmin();
     }
 
@@ -107,67 +358,236 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Legacy Deliveries support
+    // --- Deliveries ---
+    // deliveries/{offerId} tracks an agreed parcel from pickup to hand-over.
+    // It is created by the agreement and then only moves along legal steps,
+    // each made by the person it belongs to and changing only its own
+    // fields. The hand-over PIN is not in it: see /private/handover below.
     match /deliveries/{deliveryId} {
-      allow read: if isSignedIn() && (
-        resource.data.senderId == request.auth.uid ||
-        resource.data.travellerId == request.auth.uid ||
-        isAdmin()
-      );
-      allow create: if isSignedIn();
-      allow update: if isSignedIn() && (
-        resource.data.senderId == request.auth.uid ||
-        resource.data.travellerId == request.auth.uid ||
-        isAdmin()
-      );
+      function isParty() {
+        return request.auth.uid == resource.data.senderId
+          || request.auth.uid == resource.data.travellerId;
+      }
+
+      function isTraveller() {
+        return request.auth.uid == resource.data.travellerId;
+      }
+
+      function changesOnly(fields) {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+      }
+
+      // Created for an accepted offer by one of its two people, under the
+      // offer's id, repeating what was agreed, and in its initial state.
+      function isCreatedByAgreement() {
+        let offer = getAfter(/databases/$(database)/documents/offers/$(deliveryId)).data;
+        let delivery = request.resource.data;
+        return (request.auth.uid == offer.senderId || request.auth.uid == offer.travellerId)
+          && offer.status == 'accepted'
+          && delivery.senderId == offer.senderId
+          && delivery.travellerId == offer.travellerId
+          && delivery.parcelId == offer.parcelId
+          && delivery.tripId == offer.tripId
+          && delivery.agreedPrice == offer.price
+          && delivery.status == 'matched'
+          && delivery.get('isDisputed', false) == false
+          && delivery.get('pinAttempts', 0) == 0
+          && delivery.keys().hasOnly([
+            'id', 'parcelId', 'tripId', 'senderId', 'senderName', 'travellerId',
+            'travellerName', 'parcelTitle', 'fromDistrict', 'toDistrict',
+            'agreedPrice', 'status', 'isDisputed', 'pinAttempts', 'createdAt',
+            'updatedAt'
+          ]);
+      }
+
+      function isPickedUp() {
+        return isTraveller()
+          && resource.data.status == 'matched'
+          && request.resource.data.status == 'inTransit'
+          && changesOnly(['status', 'pickupPhotoUrl', 'pickupNotes', 'pickedUpAt', 'updatedAt'])
+          && request.resource.data.pickupPhotoUrl is string
+          && request.resource.data.pickupPhotoUrl.size() > 0;
+      }
+
+      // Hand-over, step 1: the traveller records the PIN the recipient gave
+      // and that uses up one of five attempts, right or wrong. enteredPin
+      // cannot change in any other way. It needs a PIN to exist, so that
+      // attempts are not spent before the sender has opened the delivery.
+      function isPinAttempt() {
+        return isTraveller()
+          && resource.data.status == 'inTransit'
+          && changesOnly(['enteredPin', 'pinAttempts', 'pinEnteredAt', 'updatedAt'])
+          && request.resource.data.enteredPin is string
+          && request.resource.data.enteredPin.matches('^[0-9]{4}$')
+          && request.resource.data.pinAttempts == resource.data.get('pinAttempts', 0) + 1
+          && request.resource.data.pinAttempts <= 5
+          && request.resource.data.pinEnteredAt == request.time
+          && exists(/databases/$(database)/documents/deliveries/$(deliveryId)/private/handover);
+      }
+
+      // Hand-over, step 2: delivered, if the recorded PIN is the secret one.
+      // The PIN must have been recorded by an earlier commit: recorded and
+      // checked in one batch, a wrong guess would be rolled back uncounted.
+      function isHandedOver() {
+        return isTraveller()
+          && resource.data.status == 'inTransit'
+          && request.resource.data.status == 'delivered'
+          && changesOnly(['status', 'deliveredAt', 'updatedAt'])
+          && resource.data.pinEnteredAt < request.time
+          && resource.data.enteredPin == get(/databases/$(database)/documents/deliveries/$(deliveryId)/private/handover).data.pin;
+      }
+
+      function isDisputeReport() {
+        return isParty()
+          && resource.data.status in ['matched', 'inTransit']
+          && request.resource.data.status == 'disputed'
+          && changesOnly(['status', 'isDisputed', 'disputeReason', 'disputedBy', 'disputedAt', 'updatedAt'])
+          && request.resource.data.isDisputed == true
+          && request.resource.data.disputedBy == request.auth.uid
+          && request.resource.data.disputeReason is string
+          && request.resource.data.disputeReason.size() > 0;
+      }
+
+      // Reading a delivery that does not exist is allowed so the app can
+      // tell "not created yet" apart from "not yours".
+      allow get: if isSignedIn() && (resource == null || isParty() || isAdmin());
+      allow list: if isSignedIn() && (isParty() || isAdmin());
+      allow create: if isSignedIn() && isCreatedByAgreement();
+      allow update: if isAdmin() || (isSignedIn() && (
+        isPickedUp() || isPinAttempt() || isHandedOver() || isDisputeReport()
+      ));
       allow delete: if isAdmin();
+
+      // The hand-over PIN. Only the sender, who passes it on to the
+      // recipient, can read it; the traveller's guess is compared with it by
+      // isHandedOver() above. The sender's device creates it once and nobody
+      // can change it afterwards.
+      match /private/{document} {
+        function delivery() {
+          return get(/databases/$(database)/documents/deliveries/$(deliveryId)).data;
+        }
+
+        allow read: if isSignedIn()
+          && (delivery().senderId == request.auth.uid || isAdmin());
+        allow create: if isSignedIn()
+          && document == 'handover'
+          && delivery().senderId == request.auth.uid
+          && request.resource.data.keys().hasOnly(['pin', 'createdAt'])
+          && request.resource.data.pin is string
+          && request.resource.data.pin.matches('^[0-9]{4}$');
+        allow update, delete: if false;
+      }
     }
 
     // --- Chats & Messages ---
-    // Restricted strictly to participants of the conversation
+    // A conversation belongs to exactly two participants. Only they can read
+    // it or its messages. It is either tied to an offer (document id == offer
+    // id, participants == the offer's sender and traveller) or a direct chat
+    // whose id is derived from the two user ids, so a pair has one thread and
+    // nobody else can be added to it.
     match /conversations/{conversationId} {
-      allow read: if isSignedIn() && (
-        ('participants' in resource.data && request.auth.uid in resource.data.participants) ||
-        resource.data.senderId == request.auth.uid ||
-        resource.data.travellerId == request.auth.uid ||
-        isAdmin()
-      );
-      allow create: if isSignedIn() && (
-        ('participants' in request.resource.data && request.auth.uid in request.resource.data.participants) ||
-        request.resource.data.senderId == request.auth.uid ||
-        request.resource.data.travellerId == request.auth.uid
-      );
-      allow update: if isSignedIn() && (
-        ('participants' in resource.data && request.auth.uid in resource.data.participants) ||
-        resource.data.senderId == request.auth.uid ||
-        resource.data.travellerId == request.auth.uid ||
-        isAdmin()
-      );
-      allow delete: if isSignedIn() && (
-        ('participants' in resource.data && request.auth.uid in resource.data.participants) ||
-        resource.data.senderId == request.auth.uid ||
-        resource.data.travellerId == request.auth.uid ||
-        isAdmin()
-      );
+      function isParticipant() {
+        return isSignedIn() && request.auth.uid in resource.data.participants;
+      }
+
+      function hasValidParticipants(data) {
+        return data.participants is list
+          && data.participants.size() == 2
+          && data.participants[0] < data.participants[1]
+          && request.auth.uid in data.participants;
+      }
+
+      function isDirectThread(data) {
+        return data.kind == 'direct'
+          && conversationId == 'direct_' + data.participants[0] + '_' + data.participants[1];
+      }
+
+      function isOfferThread(data) {
+        return data.kind == 'offer'
+          && data.offerId == conversationId
+          && get(/databases/$(database)/documents/offers/$(conversationId)).data.senderId in data.participants
+          && get(/databases/$(database)/documents/offers/$(conversationId)).data.travellerId in data.participants;
+      }
+
+      // Reading a conversation that does not exist yet is allowed so the app
+      // can tell "not started" apart from "not yours".
+      allow get: if isSignedIn() && (resource == null || isParticipant() || isAdmin());
+      allow list: if isParticipant() || isAdmin();
+      allow create: if isSignedIn()
+        && hasValidParticipants(request.resource.data)
+        && (isDirectThread(request.resource.data) || isOfferThread(request.resource.data));
+      allow update: if isParticipant()
+        && request.resource.data.participants == resource.data.participants
+        && request.resource.data.kind == resource.data.kind
+        && request.resource.data.get('offerId', '') == resource.data.get('offerId', '');
+      allow delete: if isAdmin();
 
       match /messages/{messageId} {
-        allow read: if isSignedIn();
-        allow create: if isSignedIn() && request.resource.data.senderId == request.auth.uid;
-        allow update: if isAdmin();
-        allow delete: if isSignedIn() && (
-          resource.data.senderId == request.auth.uid ||
-          isAdmin()
-        );
+        function conversation() {
+          return get(/databases/$(database)/documents/conversations/$(conversationId)).data;
+        }
+
+        // getAfter: the first message is written in the same batch that
+        // creates the conversation.
+        function conversationAfter() {
+          return getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data;
+        }
+
+        allow read: if isSignedIn()
+          && (request.auth.uid in conversation().participants || isAdmin());
+        allow create: if isSignedIn()
+          && request.auth.uid in conversationAfter().participants
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 2000
+          && request.resource.data.createdAt == request.time;
+        allow update: if false;
+        allow delete: if isSignedIn()
+          && (resource.data.senderId == request.auth.uid || isAdmin());
       }
     }
 
     // --- Peer Ratings & Reviews ---
+    // reviews/{deliveryId}_{reviewerId}: the sender and the traveller of a
+    // delivered delivery may each review the other, once, under the names
+    // the delivery has for them. A review is never edited by its author.
     match /reviews/{reviewId} {
+      function review() {
+        return request.resource.data;
+      }
+
+      function isByOnePartyAboutTheOther() {
+        let delivery = get(/databases/$(database)/documents/deliveries/$(review().deliveryId)).data;
+        let isSender = delivery.senderId == request.auth.uid;
+        let senderName = delivery.get('senderName', '');
+        let travellerName = delivery.get('travellerName', '');
+        return delivery.status == 'delivered'
+          && (isSender || delivery.travellerId == request.auth.uid)
+          && review().targetUserId == (isSender ? delivery.travellerId : delivery.senderId)
+          && review().reviewerName == (isSender ? senderName : travellerName)
+          && review().targetUserName == (isSender ? travellerName : senderName);
+      }
+
       allow read: if isSignedIn();
       allow create: if isSignedIn()
-        && request.resource.data.reviewerId == request.auth.uid
-        && request.resource.data.rating >= 1
-        && request.resource.data.rating <= 5;
+        && review().keys().hasOnly([
+          'id', 'deliveryId', 'reviewerId', 'reviewerName', 'targetUserId',
+          'targetUserName', 'rating', 'comment', 'createdAt'
+        ])
+        && review().deliveryId is string
+        && reviewId == review().deliveryId + '_' + request.auth.uid
+        && review().id == reviewId
+        && review().reviewerId == request.auth.uid
+        && review().targetUserId != request.auth.uid
+        && review().rating is int
+        && review().rating >= 1
+        && review().rating <= 5
+        && review().comment is string
+        && review().comment.size() > 0
+        && review().comment.size() <= 1000
+        && isIsoTime(review().createdAt)
+        && isByOnePartyAboutTheOther();
       allow update, delete: if isAdmin();
     }
 

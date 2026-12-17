@@ -10,7 +10,8 @@ CorridorShare is a peer-to-peer crowd-shipping platform connecting parcel sender
 
 ```text
 corridorshare-website/  Next.js and React web client
-corridorshare-app/      Flutter mobile client
+corridorshare-app/      Flutter mobile client (Supabase)
+corridorshare/          Flutter mobile client (Firebase), see corridorshare/README.md
 supabase/               Shared database migrations, policies, tests, and functions
 docs/                   Product, architecture, decisions, and operations
 ```
