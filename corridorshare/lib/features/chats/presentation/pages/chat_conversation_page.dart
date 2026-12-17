@@ -1,7 +1,11 @@
 import 'package:corridorshare/core/router/app_router.dart';
 import 'package:corridorshare/core/theme/app_colors.dart';
 import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
+import 'package:corridorshare/features/chats/domain/entities/chat_conversation.dart';
+import 'package:corridorshare/features/chats/domain/entities/chat_ids.dart';
+import 'package:corridorshare/features/chats/domain/entities/chat_message.dart';
 import 'package:corridorshare/features/chats/presentation/providers/chat_providers.dart';
+import 'package:corridorshare/features/offers/domain/entities/offer.dart';
 import 'package:corridorshare/features/offers/domain/entities/offer_status.dart';
 import 'package:corridorshare/features/offers/presentation/providers/offer_providers.dart';
 import 'package:corridorshare/l10n/generated/app_localizations.dart';
@@ -13,10 +17,15 @@ import 'package:intl/intl.dart';
 class ChatConversationPage extends ConsumerStatefulWidget {
   const ChatConversationPage({
     required this.offerId,
+    this.counterpartName,
     super.key,
   });
 
+  /// Conversation id: an offer id, or a direct id from [ChatIds.direct].
   final String offerId;
+
+  /// Name to show for a direct chat that has no messages yet.
+  final String? counterpartName;
 
   @override
   ConsumerState<ChatConversationPage> createState() =>
@@ -26,6 +35,34 @@ class ChatConversationPage extends ConsumerStatefulWidget {
 class _ChatConversationPageState extends ConsumerState<ChatConversationPage> {
   final _messageController = TextEditingController();
   final _scrollController = ScrollController();
+  ProviderSubscription<AsyncValue<List<ChatConversation>>>? _unreadSub;
+
+  bool get _isDirect =>
+      ChatIds.isDirect(widget.offerId) ||
+      widget.offerId.startsWith('traveller_') ||
+      widget.offerId.startsWith('sender_');
+
+  @override
+  void initState() {
+    super.initState();
+    // While this screen is open, anything that arrives counts as read.
+    _unreadSub = ref.listenManual<AsyncValue<List<ChatConversation>>>(
+      conversationsProvider,
+      (_, next) {
+        final hasUnread = next.asData?.value.any(
+              (c) => c.offerId == widget.offerId && c.unreadCount > 0,
+            ) ??
+            false;
+        if (hasUnread) {
+          ref.read(chatRepositoryProvider).markConversationRead(
+                conversationId: widget.offerId,
+                userId: _currentUserId,
+              );
+        }
+      },
+      fireImmediately: true,
+    );
+  }
 
   String get _currentUserId {
     final user = ref.read(currentUserProvider);
@@ -114,6 +151,7 @@ class _ChatConversationPageState extends ConsumerState<ChatConversationPage> {
 
   @override
   void dispose() {
+    _unreadSub?.close();
     _messageController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -126,10 +164,29 @@ class _ChatConversationPageState extends ConsumerState<ChatConversationPage> {
     if (overrideText == null) {
       _messageController.clear();
     }
-    await ref.read(chatSendControllerProvider.notifier).send(
-          offerId: widget.offerId,
-          text: text,
+    final controller = ref.read(chatSendControllerProvider.notifier);
+    final sent = await controller.send(offerId: widget.offerId, text: text);
+    if (!mounted) return;
+    if (!sent) {
+      // Put the text back so nothing the user typed is lost.
+      if (overrideText == null && _messageController.text.isEmpty) {
+        _messageController.text = text;
+      }
+      final reason = ref.read(chatSendControllerProvider).errorMessage;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            key: const Key('chatSendFailedSnackBar'),
+            content: Text(
+              reason == null || reason.isEmpty
+                  ? 'Message not sent. Please try again.'
+                  : 'Message not sent. $reason',
+            ),
+          ),
         );
+      return;
+    }
 
     // Scroll to bottom smoothly
     if (_scrollController.hasClients) {
@@ -248,67 +305,6 @@ class _ChatConversationPageState extends ConsumerState<ChatConversationPage> {
     }
   }
 
-  void _showAttachmentSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: AppColors.warmIvory,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.cardBorder,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                ListTile(
-                  leading: const CircleAvatar(
-                    backgroundColor: AppColors.limeAccent,
-                    child: Icon(Icons.location_on, color: AppColors.darkCharcoal),
-                  ),
-                  title: const Text(
-                    'Share pickup location',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  subtitle: const Text('Send current meeting point to traveller'),
-                  onTap: () {
-                    Navigator.of(context).pop();
-                    _sendMessage('📍 Kamalapur Railway Station, Platform 1');
-                  },
-                ),
-                ListTile(
-                  leading: const CircleAvatar(
-                    backgroundColor: AppColors.pillInactive,
-                    child: Icon(Icons.camera_alt, color: AppColors.darkCharcoal),
-                  ),
-                  title: const Text(
-                    'Parcel photo',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  subtitle: const Text('Show packaging or dimensions'),
-                  onTap: () {
-                    Navigator.of(context).pop();
-                    _sendMessage('📷 [Parcel Photo Attached: 1.2 kg brown envelope]');
-                  },
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
   void _openDealDetails(dynamic offer) {
     final isSender = offer.senderId == _currentUserId;
     final roleParam = isSender ? 'sender' : 'carrier';
@@ -327,8 +323,28 @@ class _ChatConversationPageState extends ConsumerState<ChatConversationPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final offerAsync = ref.watch(offerByIdProvider(widget.offerId));
+    // A direct chat has no offer behind it, so there is nothing to load.
+    final AsyncValue<Offer> offerAsync = _isDirect
+        ? const AsyncValue<Offer>.error('direct', StackTrace.empty)
+        : ref.watch(offerByIdProvider(widget.offerId));
     final messagesAsync = ref.watch(chatMessagesStreamProvider(widget.offerId));
+
+    // Offer changes made by the other person arrive as a status message.
+    ref.listen<AsyncValue<List<ChatMessage>>>(
+      chatMessagesStreamProvider(widget.offerId),
+      (previous, next) {
+        final before = previous?.asData?.value;
+        final after = next.asData?.value;
+        if (_isDirect || before == null || after == null || after.isEmpty) {
+          return;
+        }
+        final last = after.last;
+        final isNew = before.isEmpty || before.last.id != last.id;
+        if (isNew && last.senderName == ChatIds.systemSenderName) {
+          ref.invalidate(offerByIdProvider(widget.offerId));
+        }
+      },
+    );
 
     return Scaffold(
       backgroundColor: AppColors.warmIvory,
@@ -348,9 +364,11 @@ class _ChatConversationPageState extends ConsumerState<ChatConversationPage> {
                 isSender ? offer.travellerName : offer.senderName;
             final initials = _getInitials(counterpartName);
             final role = isSender ? 'Traveller' : 'Sender';
-            final rating = offer.travellerRating > 0
-                ? offer.travellerRating.toStringAsFixed(1)
-                : '4.9';
+            // The offer only carries the traveller's rating and verification.
+            final showTravellerInfo = isSender;
+            final subtitle = showTravellerInfo && offer.travellerRating > 0
+                ? '${offer.travellerRating.toStringAsFixed(1)} · $role'
+                : role;
 
             return Row(
               children: <Widget>[
@@ -390,25 +408,31 @@ class _ChatConversationPageState extends ConsumerState<ChatConversationPage> {
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          const SizedBox(width: 4),
-                          const Icon(
-                            Icons.check_circle_rounded,
-                            size: 16,
-                            color: Color(0xFF7CB342),
-                          ),
+                          if (showTravellerInfo &&
+                              offer.isTravellerVerified) ...<Widget>[
+                            const SizedBox(width: 4),
+                            const Icon(
+                              Icons.check_circle_rounded,
+                              size: 16,
+                              color: Color(0xFF7CB342),
+                            ),
+                          ],
                         ],
                       ),
                       const SizedBox(height: 1),
                       Row(
                         children: <Widget>[
-                          const Icon(
-                            Icons.star_rounded,
-                            size: 14,
-                            color: AppColors.ticketMutedText,
-                          ),
-                          const SizedBox(width: 2),
+                          if (showTravellerInfo &&
+                              offer.travellerRating > 0) ...<Widget>[
+                            const Icon(
+                              Icons.star_rounded,
+                              size: 14,
+                              color: AppColors.ticketMutedText,
+                            ),
+                            const SizedBox(width: 2),
+                          ],
                           Text(
-                            '$rating · $role',
+                            subtitle,
                             style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
@@ -425,25 +449,32 @@ class _ChatConversationPageState extends ConsumerState<ChatConversationPage> {
           },
           loading: () => Text(l10n.tabChats),
           error: (_, _) {
-            final label = widget.offerId.startsWith('traveller_')
-                ? 'Traveller'
-                : (widget.offerId.startsWith('sender_')
-                    ? 'Sender'
-                    : 'Direct Chat');
+            final listed = ref
+                .watch(conversationsProvider)
+                .asData
+                ?.value
+                .where((c) => c.offerId == widget.offerId)
+                .map((c) => c.counterpartName)
+                .firstOrNull;
+            final label = _isDirect
+                ? (listed ?? widget.counterpartName ?? 'Direct chat')
+                : 'Conversation';
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
                   label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w800,
                     color: AppColors.darkCharcoal,
                   ),
                 ),
-                const Text(
-                  'Pre-deal chat',
-                  style: TextStyle(
+                Text(
+                  _isDirect ? 'Question before an offer' : 'Offer unavailable',
+                  style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                     color: AppColors.ticketMutedText,
@@ -570,20 +601,6 @@ class _ChatConversationPageState extends ConsumerState<ChatConversationPage> {
               ),
             ),
 
-            // Date indicator
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
-              child: Text(
-                'TODAY',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.8,
-                  color: AppColors.ticketMutedText,
-                ),
-              ),
-            ),
-
             // Message Stream List
             Expanded(
               child: messagesAsync.when(
@@ -614,13 +631,25 @@ class _ChatConversationPageState extends ConsumerState<ChatConversationPage> {
                       final isSystem =
                           msg.senderId == 'system' || msg.senderName == 'System';
                       final isMine = !isSystem && msg.senderId == _currentUserId;
-                      return _MessageBubble(
+                      final bubble = _MessageBubble(
                         message: msg,
                         isMine: isMine,
                         isEscrowed: isEscrowed,
                         onLongPress: isMine
                             ? () => _confirmDeleteMessage(msg.id)
                             : null,
+                      );
+                      final startsNewDay = index == 0 ||
+                          !DateUtils.isSameDay(
+                            messages[index - 1].createdAt,
+                            msg.createdAt,
+                          );
+                      if (!startsNewDay) return bubble;
+                      return Column(
+                        children: <Widget>[
+                          _DaySeparator(day: msg.createdAt),
+                          bubble,
+                        ],
                       );
                     },
                   );
@@ -681,14 +710,12 @@ class _ChatConversationPageState extends ConsumerState<ChatConversationPage> {
                 return _MessageInputBar(
                   controller: _messageController,
                   onSend: () => _sendMessage(),
-                  onAddAttachment: _showAttachmentSheet,
                   hintText: 'Message $firstName',
                 );
               },
               orElse: () => _MessageInputBar(
                 controller: _messageController,
                 onSend: () => _sendMessage(),
-                onAddAttachment: _showAttachmentSheet,
                 hintText: l10n.chatInputHint,
               ),
             ),
@@ -1107,7 +1134,7 @@ class _MessageBubble extends StatelessWidget {
                 if (isMine) ...<Widget>[
                   const SizedBox(width: 4),
                   const Icon(
-                    Icons.done_all_rounded,
+                    Icons.done_rounded,
                     size: 14,
                     color: AppColors.limeAccent,
                   ),
@@ -1117,6 +1144,37 @@ class _MessageBubble extends StatelessWidget {
           ],
         ),
       ),
+      ),
+    );
+  }
+}
+
+class _DaySeparator extends StatelessWidget {
+  const _DaySeparator({required this.day});
+
+  final DateTime day;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final String label;
+    if (DateUtils.isSameDay(day, now)) {
+      label = 'TODAY';
+    } else if (DateUtils.isSameDay(day, now.subtract(const Duration(days: 1)))) {
+      label = 'YESTERDAY';
+    } else {
+      label = DateFormat('d MMM yyyy').format(day).toUpperCase();
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Text(
+        label,
+        style: const TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.8,
+          color: AppColors.ticketMutedText,
+        ),
       ),
     );
   }
@@ -1174,13 +1232,11 @@ class _MessageInputBar extends StatelessWidget {
   const _MessageInputBar({
     required this.controller,
     required this.onSend,
-    required this.onAddAttachment,
     required this.hintText,
   });
 
   final TextEditingController controller;
   final VoidCallback onSend;
-  final VoidCallback onAddAttachment;
   final String hintText;
 
   @override
@@ -1190,25 +1246,6 @@ class _MessageInputBar extends StatelessWidget {
       color: AppColors.warmIvory,
       child: Row(
         children: <Widget>[
-          // Add Attachment button '+'
-          GestureDetector(
-            onTap: onAddAttachment,
-            child: Container(
-              width: 46,
-              height: 46,
-              decoration: const BoxDecoration(
-                color: AppColors.pillInactive,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.add,
-                size: 24,
-                color: AppColors.darkCharcoal,
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-
           // Input pill
           Expanded(
             child: Container(

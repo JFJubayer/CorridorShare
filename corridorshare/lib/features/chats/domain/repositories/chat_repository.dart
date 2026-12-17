@@ -14,6 +14,15 @@ abstract class ChatRepository {
 
   Future<Result<List<ChatConversation>>> getConversations(String currentUserId);
 
+  /// Live conversation list for [currentUserId], most recent first.
+  Stream<List<ChatConversation>> watchConversations(String currentUserId);
+
+  /// Resets the unread counter of [conversationId] for [userId].
+  Future<Result<void>> markConversationRead({
+    required String conversationId,
+    required String userId,
+  });
+
   Future<Result<void>> deleteConversation(String offerId);
 
   Future<Result<void>> deleteMessage({

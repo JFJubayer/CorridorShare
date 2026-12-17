@@ -1,6 +1,9 @@
+import 'package:corridorshare/core/errors/failure.dart';
 import 'package:corridorshare/features/auth/domain/entities/auth_user.dart';
 import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
 import 'package:corridorshare/features/chats/data/datasources/in_memory_chat_datasource.dart';
+import 'package:corridorshare/features/chats/data/models/chat_message_dto.dart';
+import 'package:corridorshare/features/chats/domain/entities/chat_ids.dart';
 import 'package:corridorshare/features/chats/presentation/pages/chat_conversation_page.dart';
 import 'package:corridorshare/features/chats/presentation/providers/chat_providers.dart';
 import 'package:corridorshare/features/offers/data/datasources/in_memory_offer_datasource.dart';
@@ -10,10 +13,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+class _OfflineChatDataSource extends InMemoryChatDataSource {
+  _OfflineChatDataSource({required super.offerDataSource});
 
-Widget _buildHarness({required String offerId}) {
+  @override
+  Future<ChatMessageDto> sendMessage(ChatMessageDto message) {
+    throw const NetworkFailure('No connection.');
+  }
+}
+
+Widget _buildHarness({
+  required String offerId,
+  String? counterpartName,
+  bool offline = false,
+}) {
   final offerDs = InMemoryOfferDataSource(seed: true);
-  final chatDs = InMemoryChatDataSource(offerDataSource: offerDs, seed: true);
+  final chatDs = offline
+      ? _OfflineChatDataSource(offerDataSource: offerDs)
+      : InMemoryChatDataSource(offerDataSource: offerDs, seed: true);
   return ProviderScope(
     overrides: <Override>[
       offerDataSourceProvider.overrideWithValue(offerDs),
@@ -37,7 +54,10 @@ Widget _buildHarness({required String offerId}) {
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: AppLocalizations.supportedLocales,
-      home: ChatConversationPage(offerId: offerId),
+      home: ChatConversationPage(
+        offerId: offerId,
+        counterpartName: counterpartName,
+      ),
     ),
   );
 }
@@ -150,16 +170,45 @@ void main() {
     expect(find.byIcon(Icons.info_outline_rounded), findsOneWidget);
   });
 
+  testWidgets('a message that could not be sent is reported and kept',
+      (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(_buildHarness(offerId: 'offer-1', offline: true));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('chatInputField')),
+      'Are you still travelling on Friday?',
+    );
+    await tester.tap(find.byKey(const Key('chatSendButton')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('chatSendFailedSnackBar')), findsOneWidget);
+    expect(find.text('Message not sent. No connection.'), findsOneWidget);
+    // The draft is restored so the user can retry without retyping.
+    expect(
+      find.widgetWithText(TextField, 'Are you still travelling on Friday?'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('supports pre-deal chat without an offer and deleting chat',
       (WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 1600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    await tester.pumpWidget(_buildHarness(offerId: 'traveller_trav-99'));
+    await tester.pumpWidget(
+      _buildHarness(
+        offerId: ChatIds.direct('traveller-1', 'trav-99'),
+        counterpartName: 'Karim Ullah',
+      ),
+    );
     await tester.pumpAndSettle();
 
-    expect(find.text('Traveller'), findsOneWidget);
-    expect(find.text('Pre-deal chat'), findsOneWidget);
+    expect(find.text('Karim Ullah'), findsOneWidget);
+    expect(find.text('Question before an offer'), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const Key('chatInputField')),

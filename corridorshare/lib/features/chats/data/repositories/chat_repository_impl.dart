@@ -58,6 +58,26 @@ class ChatRepositoryImpl implements ChatRepository {
   }
 
   @override
+  Stream<List<ChatConversation>> watchConversations(String currentUserId) {
+    return _dataSource.watchConversations(currentUserId);
+  }
+
+  @override
+  Future<Result<void>> markConversationRead({
+    required String conversationId,
+    required String userId,
+  }) async {
+    try {
+      await _dataSource.markConversationRead(conversationId, userId);
+      return const Ok<void>(null);
+    } on Failure catch (f) {
+      return Err<void>(f);
+    } catch (e) {
+      return Err<void>(UnknownFailure(e.toString()));
+    }
+  }
+
+  @override
   Future<Result<void>> deleteConversation(String offerId) async {
     try {
       await _dataSource.deleteConversation(offerId);

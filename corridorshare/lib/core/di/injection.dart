@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:corridorshare/core/config/cloudinary_config.dart';
 import 'package:corridorshare/core/firebase/firebase_bootstrap.dart';
 import 'package:corridorshare/core/storage/cloudinary_storage_service.dart';
@@ -16,6 +17,7 @@ import 'package:corridorshare/features/auth/presentation/providers/auth_provider
 import 'package:corridorshare/features/chats/data/datasources/chat_datasource.dart';
 import 'package:corridorshare/features/chats/data/datasources/firestore_chat_datasource.dart';
 import 'package:corridorshare/features/chats/data/datasources/in_memory_chat_datasource.dart';
+import 'package:corridorshare/features/chats/data/datasources/rest_chat_datasource.dart';
 import 'package:corridorshare/features/chats/data/repositories/chat_repository_impl.dart';
 import 'package:corridorshare/features/chats/domain/repositories/chat_repository.dart';
 import 'package:corridorshare/features/delivery/data/datasources/delivery_datasource.dart';
@@ -26,6 +28,7 @@ import 'package:corridorshare/features/delivery/domain/repositories/delivery_rep
 import 'package:corridorshare/features/offers/data/datasources/firestore_offer_datasource.dart';
 import 'package:corridorshare/features/offers/data/datasources/in_memory_offer_datasource.dart';
 import 'package:corridorshare/features/offers/data/datasources/offer_datasource.dart';
+import 'package:corridorshare/features/offers/data/datasources/rest_offer_datasource.dart';
 import 'package:corridorshare/features/offers/data/repositories/offer_repository_impl.dart';
 import 'package:corridorshare/features/offers/domain/repositories/offer_repository.dart';
 import 'package:corridorshare/features/parcels/data/datasources/firestore_parcel_datasource.dart';
@@ -92,8 +95,15 @@ final parcelRepositoryProvider = Provider<ParcelRepository>((ref) {
 
 // --- Offers ---
 final offerDataSourceProvider = Provider<OfferDataSource>((ref) {
-  if (FirebaseBootstrap.isEnabled || Firebase.apps.isNotEmpty) {
-    return FirestoreOfferDataSource();
+  if (Firebase.apps.isNotEmpty) {
+    return FirestoreOfferDataSource(
+      firestore: FirebaseFirestore.instance,
+      currentUserId: () => ref.read(currentUserProvider)?.id,
+    );
+  }
+  if (FirebaseBootstrap.isEnabled) {
+    // No native Firebase SDK on this platform (Linux desktop development).
+    return RestOfferDataSource();
   }
   return InMemoryOfferDataSource(seed: true);
 });
@@ -106,8 +116,16 @@ final offerRepositoryProvider = Provider<OfferRepository>((ref) {
 // --- Chats ---
 final chatDataSourceProvider = Provider<ChatDataSource>((ref) {
   final offerDataSource = ref.watch(offerDataSourceProvider);
-  if (FirebaseBootstrap.isEnabled || Firebase.apps.isNotEmpty) {
-    return FirestoreChatDataSource(offerDataSource: offerDataSource);
+  if (Firebase.apps.isNotEmpty) {
+    return FirestoreChatDataSource(
+      firestore: FirebaseFirestore.instance,
+      offerDataSource: offerDataSource,
+      currentUserId: () => ref.read(currentUserProvider)?.id,
+    );
+  }
+  if (FirebaseBootstrap.isEnabled) {
+    // No native Firebase SDK on this platform (Linux desktop development).
+    return RestChatDataSource(offerDataSource: offerDataSource);
   }
   return InMemoryChatDataSource(offerDataSource: offerDataSource, seed: true);
 });

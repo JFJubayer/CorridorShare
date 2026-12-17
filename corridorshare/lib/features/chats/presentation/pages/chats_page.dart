@@ -1,6 +1,7 @@
 import 'package:corridorshare/core/presentation/widgets/nav_circle_button.dart';
 import 'package:corridorshare/core/router/app_router.dart';
 import 'package:corridorshare/core/theme/app_colors.dart';
+import 'package:corridorshare/features/auth/presentation/providers/auth_providers.dart';
 import 'package:corridorshare/features/chats/domain/entities/chat_conversation.dart';
 import 'package:corridorshare/features/chats/presentation/providers/chat_providers.dart';
 import 'package:corridorshare/l10n/generated/app_localizations.dart';
@@ -22,7 +23,6 @@ class _ChatsPageState extends ConsumerState<ChatsPage> {
   final TextEditingController _searchController = TextEditingController();
   ChatFilterTab _selectedTab = ChatFilterTab.all;
   String _searchQuery = '';
-  String _selectedLanguage = 'EN';
 
   @override
   void initState() {
@@ -91,7 +91,7 @@ class _ChatsPageState extends ConsumerState<ChatsPage> {
       backgroundColor: AppColors.warmIvory,
       body: SafeArea(
         child: RefreshIndicator(
-          onRefresh: () async => ref.refresh(conversationsProvider),
+          onRefresh: () async => ref.invalidate(conversationsProvider),
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: <Widget>[
@@ -118,11 +118,14 @@ class _ChatsPageState extends ConsumerState<ChatsPage> {
                         ],
                       ),
                       _LanguageTogglePill(
-                        currentLanguage: _selectedLanguage,
+                        currentLanguage:
+                            Localizations.localeOf(context).languageCode == 'bn'
+                                ? 'BN'
+                                : 'EN',
                         onChanged: (lang) {
-                          setState(() {
-                            _selectedLanguage = lang;
-                          });
+                          ref.read(localeControllerProvider.notifier).setLocale(
+                                Locale(lang == 'BN' ? 'bn' : 'en'),
+                              );
                         },
                       ),
                     ],
@@ -217,7 +220,7 @@ class _ChatsPageState extends ConsumerState<ChatsPage> {
                         ),
                         const SizedBox(width: 8),
                         _FilterChip(
-                          label: 'Unread · 3',
+                          label: 'Unread',
                           isSelected: _selectedTab == ChatFilterTab.unread,
                           onTap: () => setState(() => _selectedTab = ChatFilterTab.unread),
                         ),

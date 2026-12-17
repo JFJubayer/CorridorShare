@@ -172,6 +172,7 @@ final Provider<GoRouter> appRouterProvider = Provider<GoRouter>((Ref ref) {
         builder: (BuildContext context, GoRouterState state) =>
             ChatConversationPage(
           offerId: state.pathParameters['id']!,
+          counterpartName: state.extra is String ? state.extra as String : null,
         ),
       ),
       GoRoute(

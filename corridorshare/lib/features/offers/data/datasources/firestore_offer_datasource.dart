@@ -1,139 +1,55 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:corridorshare/core/errors/failure.dart';
-import 'package:corridorshare/core/firebase/firestore_rest_service.dart';
-import 'package:corridorshare/features/offers/data/datasources/in_memory_offer_datasource.dart';
 import 'package:corridorshare/features/offers/data/datasources/offer_datasource.dart';
 import 'package:corridorshare/features/offers/data/models/offer_dto.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter/foundation.dart';
 
+/// Offers stored in Cloud Firestore (`offers/{offerId}`).
+///
+/// Every read comes from the server and every state change runs in a
+/// transaction, so both people in a negotiation always act on the same
+/// offer. Nothing is cached or seeded, and failures are thrown as [Failure].
 class FirestoreOfferDataSource implements OfferDataSource {
   FirestoreOfferDataSource({
-    this.firestore,
-    FirestoreRestService? restService,
-    bool seed = true,
-    String? storageFileName,
-  })  : _hasCustomRestService = restService != null,
-        _restService = restService ?? FirestoreRestService.instance,
-        _storageFileName = storageFileName ?? 'offers.json' {
-    if (seed) {
-      for (final offer in InMemoryOfferDataSource.seedOffers()) {
-        _offers[offer.id] = offer;
-      }
-    }
-    _loadFromLocalStorage();
-  }
+    required this._firestore,
+    required this._currentUserId,
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now;
 
-  final FirebaseFirestore? firestore;
-  final bool _hasCustomRestService;
-  final FirestoreRestService _restService;
-  final String _storageFileName;
-  final Map<String, OfferDto> _offers = {};
+  static const Set<String> _openStatuses = <String>{
+    'proposed',
+    'pendingSender',
+    'pendingTraveller',
+  };
 
-  bool get _useNativeFirestore =>
-      firestore != null || Firebase.apps.isNotEmpty;
+  final FirebaseFirestore _firestore;
+  final String? Function() _currentUserId;
+  final DateTime Function() _clock;
 
-  bool get _canSyncRemote =>
-      _useNativeFirestore ||
-      _hasCustomRestService ||
-      _restService.isAuthenticated;
-
-  CollectionReference<Map<String, dynamic>> get _collection =>
-      (firestore ?? FirebaseFirestore.instance).collection('offers');
-
-  File? _getStorageFile() {
-    if (kIsWeb) return null;
-    try {
-      String? dirPath;
-      if (Platform.isLinux || Platform.isMacOS) {
-        final home = Platform.environment['HOME'] ?? Directory.current.path;
-        dirPath = '$home/.corridorshare';
-      } else if (Platform.isWindows) {
-        final appData = Platform.environment['APPDATA'] ?? Directory.current.path;
-        dirPath = '$appData/CorridorShare';
-      } else if (Platform.isAndroid || Platform.isIOS) {
-        dirPath = Directory.systemTemp.path;
-      }
-      if (dirPath != null) {
-        final dir = Directory(dirPath);
-        if (!dir.existsSync()) {
-          dir.createSync(recursive: true);
-        }
-        return File('${dir.path}/$_storageFileName');
-      }
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('Failed to resolve local offers storage file: $e');
-      }
-    }
-    return null;
-  }
-
-  void _loadFromLocalStorage() {
-    try {
-      final file = _getStorageFile();
-      if (file == null || !file.existsSync()) return;
-      final content = file.readAsStringSync();
-      if (content.trim().isEmpty) return;
-      final jsonList = json.decode(content) as List<dynamic>;
-      for (final item in jsonList) {
-        if (item is Map<String, dynamic>) {
-          final offer = OfferDto.fromJson(item);
-          _offers[offer.id] = offer;
-        }
-      }
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('Failed to load offers from local storage: $e');
-      }
-    }
-  }
-
-  void _saveToLocalStorage() {
-    try {
-      final file = _getStorageFile();
-      if (file == null) return;
-      final jsonList = _offers.values.map((o) => o.toJson()).toList();
-      file.writeAsStringSync(json.encode(jsonList));
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('Failed to save offers to local storage: $e');
-      }
-    }
-  }
+  CollectionReference<Map<String, dynamic>> get _offers =>
+      _firestore.collection('offers');
 
   @override
   Future<OfferDto> createOffer(OfferDto offer) async {
-    final docId = offer.id.isNotEmpty
-        ? offer.id
-        : 'offer_${DateTime.now().millisecondsSinceEpoch}';
-    final isSender = offer.senderId == offer.lastCounterBy;
-    final item = offer.copyWith(
-      id: docId,
-      senderAccepted: isSender,
-      travellerAccepted: !isSender,
-    );
-
-    _offers[item.id] = item;
-    _saveToLocalStorage();
-
-    if (_canSyncRemote) {
-      try {
-        if (_useNativeFirestore) {
-          await _collection.doc(docId).set(item.toJson());
-        } else {
-          await _restService.setDocument('offers', docId, item.toJson());
-        }
-      } catch (e) {
-        if (kDebugMode) {
-          debugPrint('Firestore createOffer remote sync note: $e');
-        }
-      }
+    if (offer.senderId.isEmpty ||
+        offer.travellerId.isEmpty ||
+        offer.senderId == offer.travellerId) {
+      throw const ValidationFailure(
+        'An offer needs a sender and a different traveller.',
+      );
     }
-
+    // The server assigns the id; client-made ids could collide and overwrite.
+    final DocumentReference<Map<String, dynamic>> ref = _offers.doc();
+    final bool proposedBySender = offer.senderId == offer.lastCounterBy;
+    final OfferDto item = offer.copyWith(
+      id: ref.id,
+      senderAccepted: proposedBySender,
+      travellerAccepted: !proposedBySender,
+    );
+    try {
+      await ref.set(item.toJson());
+    } catch (error) {
+      throw _mapError(error);
+    }
     return item;
   }
 
@@ -142,262 +58,178 @@ class FirestoreOfferDataSource implements OfferDataSource {
     required String offerId,
     required double newPrice,
     required String counterByUserId,
-  }) async {
-    final current = _offers[offerId];
-    if (current == null) {
-      throw const NotFoundFailure('Offer not found');
-    }
-    final isSender = counterByUserId == current.senderId;
-    final nextStatus = isSender ? 'pendingTraveller' : 'pendingSender';
-
-    final updated = current.copyWith(
-      price: newPrice,
-      status: nextStatus,
-      lastCounterBy: counterByUserId,
-      senderAccepted: isSender,
-      travellerAccepted: !isSender,
-      updatedAt: DateTime.now().toIso8601String(),
-    );
-
-    _offers[offerId] = updated;
-    _saveToLocalStorage();
-
-    if (_canSyncRemote) {
-      try {
-        if (_useNativeFirestore) {
-          await _collection.doc(offerId).update({
-            'price': newPrice,
-            'status': nextStatus,
-            'lastCounterBy': counterByUserId,
-            'senderAccepted': isSender,
-            'travellerAccepted': !isSender,
-            'updatedAt': updated.updatedAt,
-          });
-        } else {
-          await _restService.updateDocument('offers', offerId, {
-            'price': newPrice,
-            'status': nextStatus,
-            'lastCounterBy': counterByUserId,
-            'senderAccepted': isSender,
-            'travellerAccepted': !isSender,
-            'updatedAt': updated.updatedAt,
-          });
-        }
-      } catch (e) {
-        if (kDebugMode) {
-          debugPrint('Firestore counterOffer remote sync note: $e');
-        }
+  }) {
+    return _update(offerId, (OfferDto current) {
+      _requireOpen(current);
+      _requireParticipant(current, counterByUserId);
+      if (newPrice <= 0) {
+        throw const ValidationFailure('Enter a price above zero.');
       }
-    }
-
-    return updated;
+      final bool bySender = counterByUserId == current.senderId;
+      return <String, dynamic>{
+        'price': newPrice,
+        'status': bySender ? 'pendingTraveller' : 'pendingSender',
+        'lastCounterBy': counterByUserId,
+        'senderAccepted': bySender,
+        'travellerAccepted': !bySender,
+      };
+    });
   }
 
   @override
-  Future<OfferDto> acceptOffer(
-    String offerId, {
-    String? acceptedByUserId,
-  }) async {
-    final current = _offers[offerId];
-    if (current == null) {
-      throw const NotFoundFailure('Offer not found');
-    }
+  Future<OfferDto> acceptOffer(String offerId, {String? acceptedByUserId}) {
+    return _update(offerId, (OfferDto current) {
+      _requireOpen(current);
+      final String by = (acceptedByUserId == null || acceptedByUserId.isEmpty)
+          ? (_currentUserId() ?? '')
+          : acceptedByUserId;
+      _requireParticipant(current, by);
 
-    bool senderAcc = current.senderAccepted;
-    bool travellerAcc = current.travellerAccepted;
-
-    if (acceptedByUserId != null && acceptedByUserId.isNotEmpty) {
-      if (acceptedByUserId == current.senderId) {
-        senderAcc = true;
-      } else if (acceptedByUserId == current.travellerId) {
-        travellerAcc = true;
+      final bool senderAccepted =
+          current.senderAccepted || by == current.senderId;
+      final bool travellerAccepted =
+          current.travellerAccepted || by == current.travellerId;
+      final String status;
+      if (senderAccepted && travellerAccepted) {
+        status = 'accepted';
       } else {
-        if (!senderAcc) {
-          senderAcc = true;
-        } else {
-          travellerAcc = true;
-        }
+        status = senderAccepted ? 'pendingTraveller' : 'pendingSender';
       }
-    } else {
-      if (current.status == 'pendingSender') {
-        senderAcc = true;
-      } else if (current.status == 'pendingTraveller') {
-        travellerAcc = true;
-      } else {
-        senderAcc = true;
-        travellerAcc = true;
-      }
-    }
-
-    final bothAccepted = senderAcc && travellerAcc;
-    final nextStatus = bothAccepted
-        ? 'accepted'
-        : (senderAcc ? 'pendingTraveller' : 'pendingSender');
-
-    final updated = current.copyWith(
-      senderAccepted: senderAcc,
-      travellerAccepted: travellerAcc,
-      status: nextStatus,
-      updatedAt: DateTime.now().toIso8601String(),
-    );
-
-    _offers[offerId] = updated;
-    _saveToLocalStorage();
-
-    if (_canSyncRemote) {
-      try {
-        if (_useNativeFirestore) {
-          await _collection.doc(offerId).update({
-            'status': nextStatus,
-            'senderAccepted': senderAcc,
-            'travellerAccepted': travellerAcc,
-            'updatedAt': updated.updatedAt,
-          });
-        } else {
-          await _restService.updateDocument('offers', offerId, {
-            'status': nextStatus,
-            'senderAccepted': senderAcc,
-            'travellerAccepted': travellerAcc,
-            'updatedAt': updated.updatedAt,
-          });
-        }
-      } catch (e) {
-        if (kDebugMode) {
-          debugPrint('Firestore acceptOffer remote sync note: $e');
-        }
-      }
-    }
-
-    return updated;
+      return <String, dynamic>{
+        'status': status,
+        'senderAccepted': senderAccepted,
+        'travellerAccepted': travellerAccepted,
+      };
+    });
   }
 
   @override
-  Future<OfferDto> rejectOffer(String offerId) async {
-    final current = _offers[offerId];
-    if (current == null) {
-      throw const NotFoundFailure('Offer not found');
-    }
-    final updated = current.copyWith(
-      status: 'rejected',
-      updatedAt: DateTime.now().toIso8601String(),
-    );
-
-    _offers[offerId] = updated;
-    _saveToLocalStorage();
-
-    if (_canSyncRemote) {
-      try {
-        if (_useNativeFirestore) {
-          await _collection.doc(offerId).update({
-            'status': 'rejected',
-            'updatedAt': updated.updatedAt,
-          });
-        } else {
-          await _restService.updateDocument('offers', offerId, {
-            'status': 'rejected',
-            'updatedAt': updated.updatedAt,
-          });
-        }
-      } catch (e) {
-        if (kDebugMode) {
-          debugPrint('Firestore rejectOffer remote sync note: $e');
-        }
-      }
-    }
-
-    return updated;
+  Future<OfferDto> rejectOffer(String offerId) {
+    return _update(offerId, (OfferDto current) {
+      _requireOpen(current);
+      return <String, dynamic>{'status': 'rejected'};
+    });
   }
 
   @override
   Future<OfferDto> getOfferById(String offerId) async {
-    if (_offers.containsKey(offerId)) {
-      return _offers[offerId]!;
-    }
-
     try {
-      if (_useNativeFirestore) {
-        final doc = await _collection.doc(offerId).get();
-        if (doc.exists && doc.data() != null) {
-          final map = Map<String, dynamic>.from(doc.data()!);
-          map['id'] = doc.id;
-          final dto = OfferDto.fromJson(map);
-          _offers[dto.id] = dto;
-          _saveToLocalStorage();
-          return dto;
-        }
-      } else {
-        final map = await _restService.getDocument('offers', offerId);
-        if (map != null) {
-          final dto = OfferDto.fromJson(map);
-          _offers[dto.id] = dto;
-          _saveToLocalStorage();
-          return dto;
-        }
-      }
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('Firestore getOfferById error: $e');
-      }
+      return _fromSnapshot(await _offers.doc(offerId).get());
+    } catch (error) {
+      throw _mapError(error);
     }
-
-    throw const NotFoundFailure('Offer not found');
   }
 
   @override
   Future<List<OfferDto>> getOffersForUser(String userId) async {
-    if (_canSyncRemote) {
-      try {
-        if (_useNativeFirestore) {
-          final senderSnap = await _collection
-              .where('senderId', isEqualTo: userId)
-              .get();
-          final travellerSnap = await _collection
-              .where('travellerId', isEqualTo: userId)
-              .get();
-          for (final doc in <QueryDocumentSnapshot<Map<String, dynamic>>>[
-            ...senderSnap.docs,
-            ...travellerSnap.docs,
-          ]) {
-            final map = Map<String, dynamic>.from(doc.data());
-            map['id'] = doc.id;
-            final dto = OfferDto.fromJson(map);
-            _offers[dto.id] = dto;
-          }
-        } else {
-          final docs = await _restService.getDocuments('offers');
-          for (final map in docs) {
-            final dto = OfferDto.fromJson(map);
-            _offers[dto.id] = dto;
-          }
-        }
-        _saveToLocalStorage();
-      } catch (e) {
-        if (kDebugMode) {
-          debugPrint('Firestore getOffersForUser remote sync note: $e');
+    if (userId.isEmpty) {
+      return const <OfferDto>[];
+    }
+    try {
+      // Two queries because security rules only allow reading offers the
+      // signed-in user takes part in, and Firestore has no OR across fields
+      // that those rules can verify.
+      final List<QuerySnapshot<Map<String, dynamic>>> results =
+          await Future.wait(<Future<QuerySnapshot<Map<String, dynamic>>>>[
+        _offers.where('senderId', isEqualTo: userId).get(),
+        _offers.where('travellerId', isEqualTo: userId).get(),
+      ]);
+      final Map<String, OfferDto> byId = <String, OfferDto>{};
+      for (final QuerySnapshot<Map<String, dynamic>> result in results) {
+        for (final QueryDocumentSnapshot<Map<String, dynamic>> doc
+            in result.docs) {
+          byId[doc.id] = _fromSnapshot(doc);
         }
       }
+      return byId.values.toList();
+    } catch (error) {
+      throw _mapError(error);
     }
-
-    return _offers.values.where((o) {
-      return o.senderId == userId || o.travellerId == userId;
-    }).toList();
   }
 
   @override
   Future<List<OfferDto>> getOffersForParcel(String parcelId) async {
-    if (parcelId == 'parcel-documents' || parcelId == 'parcel-1') {
-      final docs = _offers.values
-          .where((o) =>
-              o.status != 'rejected' &&
-              (o.id == 'offer-rafi' ||
-                  o.id == 'offer-nila' ||
-                  o.id == 'offer-sabbir'))
-          .toList();
-      if (docs.isNotEmpty) return docs;
+    final String? uid = _currentUserId();
+    if (uid == null || uid.isEmpty) {
+      return const <OfferDto>[];
     }
-
-    return _offers.values
-        .where((o) => o.parcelId == parcelId && o.status != 'rejected')
+    final List<OfferDto> mine = await getOffersForUser(uid);
+    return mine
+        .where((OfferDto o) => o.parcelId == parcelId && o.status != 'rejected')
         .toList();
+  }
+
+  /// Reads the offer, lets [change] validate it and compute the new fields,
+  /// and writes them atomically.
+  Future<OfferDto> _update(
+    String offerId,
+    Map<String, dynamic> Function(OfferDto current) change,
+  ) async {
+    final DocumentReference<Map<String, dynamic>> ref = _offers.doc(offerId);
+    try {
+      return await _firestore.runTransaction<OfferDto>(
+        (Transaction transaction) async {
+          final OfferDto current = _fromSnapshot(await transaction.get(ref));
+          final Map<String, dynamic> changes = <String, dynamic>{
+            ...change(current),
+            'updatedAt': _clock().toIso8601String(),
+          };
+          transaction.update(ref, changes);
+          return OfferDto.fromJson(<String, dynamic>{
+            ...current.toJson(),
+            ...changes,
+          });
+        },
+      );
+    } catch (error) {
+      throw _mapError(error);
+    }
+  }
+
+  static void _requireOpen(OfferDto offer) {
+    if (!_openStatuses.contains(offer.status)) {
+      throw const ValidationFailure(
+        'This offer is already closed and can no longer be changed.',
+      );
+    }
+  }
+
+  static void _requireParticipant(OfferDto offer, String userId) {
+    if (userId != offer.senderId && userId != offer.travellerId) {
+      throw const AuthFailure('Only the sender or traveller can do this.');
+    }
+  }
+
+  static OfferDto _fromSnapshot(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final Map<String, dynamic>? data = doc.data();
+    if (!doc.exists || data == null) {
+      throw const NotFoundFailure('Offer not found');
+    }
+    return OfferDto.fromJson(<String, dynamic>{...data, 'id': doc.id});
+  }
+
+  static Failure _mapError(Object error) {
+    if (error is Failure) {
+      return error;
+    }
+    if (error is FirebaseException) {
+      switch (error.code) {
+        case 'permission-denied':
+          return const AuthFailure('You do not have access to this offer.');
+        case 'unauthenticated':
+          return const AuthFailure('Please sign in again.');
+        case 'unavailable':
+        case 'deadline-exceeded':
+          return const NetworkFailure(
+            'No connection. Check your internet and try again.',
+          );
+        case 'not-found':
+          return const NotFoundFailure('Offer not found');
+      }
+      return ServerFailure(
+        error.message ?? 'Something went wrong. Please try again.',
+      );
+    }
+    return UnknownFailure(error.toString());
   }
 }
