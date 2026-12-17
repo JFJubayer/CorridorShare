@@ -113,3 +113,37 @@ jobs:
       # release configuration compiles; it is not a publishable artifact.
       - name: Build release APK
         run: flutter build apk --release --target-platform android-arm64
+  web-demo:
+    name: Web demo preview
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: corridorshare
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Create placeholder .env
+        run: cp .env.example .env
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      # Demo mode: in-memory data and no backend, so reviewers can click
+      # through every screen without touching the live project.
+      - name: Build web app in demo mode
+        run: flutter build web --release --dart-define=FIREBASE_ENABLED=false
+
+      - name: Upload web demo
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-demo
+          path: corridorshare/build/web
+          retention-days: 7
