@@ -710,7 +710,7 @@ class _HomePageState extends ConsumerState<HomePage>
                                         Text(
                                           _filterByCorridor
                                               ? 'This route only'
-                                              : 'Showing all routes',
+                                              : 'All routes',
                                           style: const TextStyle(
                                             color: Colors.white,
                                             fontWeight: FontWeight.bold,

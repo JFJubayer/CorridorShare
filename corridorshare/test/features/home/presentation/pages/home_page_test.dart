@@ -71,7 +71,7 @@ void main() {
     await tester.pumpWidget(_buildHomeHarness());
     await tester.pumpAndSettle();
 
-    expect(find.text('Showing all routes'), findsOneWidget);
+    expect(find.text('All routes'), findsOneWidget);
     expect(find.text('From anywhere'), findsOneWidget);
     expect(find.text('ANY'), findsNWidgets(2));
     expect(find.text('Choose a route to auto-match'), findsOneWidget);

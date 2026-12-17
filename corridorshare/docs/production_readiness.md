@@ -9,7 +9,7 @@ command was run and its result observed.
 
 | Area | State | Evidence |
 | --- | --- | --- |
-| Build from a fresh clone | Works | `flutter analyze`: no issues. `flutter test`: 385 pass, with only the placeholder `.env` |
+| Build from a fresh clone | Works | `flutter analyze`: no issues. `flutter test`: 387 pass, with only the placeholder `.env` |
 | Chat (send, receive, list, unread, hide) | Real-time on Firestore | 19 data-source tests; 12 security-rule tests on the Firestore emulator; the same write and read sequence succeeded against the live project using two test accounts |
 | Offers (propose, counter, accept, reject) | Server-backed, transactional | 8 data-source tests |
 | Agreement (offer, parcel, trip and delivery change in one transaction) | Atomic, enforced by the security rules | 14 data-source tests; 8 security-rule tests on the emulator. Not run against the live project |
@@ -19,7 +19,8 @@ command was run and its result observed.
 | Security rules (chat, profiles, offers, parcels, trips, deliveries, wallet, reviews) | Written and tested, **not deployed** | `rules-test/` on the emulator: 49 pass |
 | Android release build | Compiles on CI | The `Android build` job runs `flutter build apk --release` (arm64, debug-signed) on every push, including with `image_picker` |
 | Android release signing | Configured | `gradlew :app:signingReport`: release uses `key.properties` when present, the debug key otherwise |
-| CI | Green | `Lint, Test & Coverage`, `Firestore security rules` and `Android build` all pass on this branch |
+| CI | Green | `Lint, Test & Coverage`, `Firestore security rules`, `Android build` and `Web demo preview` all pass on this branch |
+| Screens (sign-in, home, profile, My posts) | Reviewed in the web demo build | CI uploads a `web-demo` artifact: the app in demo mode (in-memory data, no backend). Download it from the workflow run, serve the folder with `python3 -m http.server`, and sign in with a demo account from `fake_auth_datasource.dart`. Post trip, send parcel, chat, deals and wallet screens were **not** reviewed this way |
 
 Not verified: the app has not been run on a phone or emulator against the
 live project by the author of this branch. Do that before a release.
